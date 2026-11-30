@@ -38,6 +38,7 @@ This application requires multiple environment variables in order to connect to 
 cp sample.env .env
 ```
 
+
 | Variable              | Purpose                                                           | Default Value | Required | Changeable in App|
 | :-------------------- | :---------------------------------------------------------------- | :------------ | -------- | -------- |
 | NOAA_GEOMAG_API_TOKEN | Allow the App to query current magnetic offsets                   | zNEw7         | Yes      | No |
@@ -131,6 +132,7 @@ The following variables can be used to customize the application's branding and 
 | LIGHT_GREY | Light theme grey color (ARGB hex format) | 0xFFD1D7E0 | No |
 | MEDIUM_GREY | Medium grey color (ARGB hex format) | 0xFF909EB0 | No |
 | DARK_GREY | Dark grey color (ARGB hex format) | 0xFF4B5D75 | No |
+
 
 The NOAA_GEOMAG_API_TOKEN included in the sample.env file is currently set to the publically available token specified on the NOAA site. This doesn't need to be changed at this time. For more information on this service please see the NOAA site here:
 https://www.ncei.noaa.gov/maps/historical-declination/
