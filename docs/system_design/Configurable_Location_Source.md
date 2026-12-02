@@ -208,7 +208,6 @@ Users can also change these variables in the settings menu.
 - Uses mock location service internally
 
 ---
-
 ### 6. REMOTE (BSM, PSM, SDSM)
 
 **Type:** V2X Vehicle-to-Everything Communication
@@ -251,7 +250,6 @@ These settings can also be changed in the settings menu.
 ---
 
 ## Upcoming GPS Sources
-
 ### 7. Raven
 
 **Type:** External Location Service Integration
