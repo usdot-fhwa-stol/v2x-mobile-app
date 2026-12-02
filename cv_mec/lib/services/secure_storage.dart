@@ -27,6 +27,9 @@ class SecureStorage {
   static const _keyPathToFollow = 'pathToFollow';
   static const _keyStaticGPSLatitude = 'staticGPSLatitude';
   static const _keyStaticGPSLongitude = 'staticGPSLongitude';
+  static const _keyRemoteGPSDefaultLatitude = 'remoteGPSDefaultLatitude';
+  static const _keyRemoteGPSDefaultLongitude = 'remoteGPSDefaultLongitude';
+  static const _keyRemoteGPSID = 'remoteGPSID';
   static const _keyManualRegistrationMode = "manualRegistrationMode";
   static const _keyRegistrationLatitude = "registrationLatitude";
   static const _keyRegistrationLongitude = "registrationLongitude";
@@ -52,6 +55,7 @@ class SecureStorage {
   static const _keyTollingEnabled = "tollingEnabled";
   static const _keyShowTims = "showTims";
   static const _keyUseGpsTimestampForSendTime = "useGpsTimestampForSendTime";
+  static const _keyHideRemoteVehicleMessages = "hideRemoteVehicleMessages";
 
   static const _keyDisableTUMRetry = "disableTUMRetry";
 
@@ -80,6 +84,9 @@ class SecureStorage {
   static final _startGPSType = dotenv.env['GPS_TYPE'] ?? '';
   static final _startStaticGPSLatitude = dotenv.env['STATIC_GPS_LATITUDE'] ?? '0.0';
   static final _startStaticGPSLongitude = dotenv.env['STATIC_GPS_LONGITUDE'] ?? '0.0';
+  static final _startRemoteGPSDefaultLatitude = dotenv.env['REMOTE_GPS_DEFAULT_LATITUDE'] ?? '0.0';
+  static final _startRemoteGPSDefaultLongitude = dotenv.env['REMOTE_GPS_DEFAULT_LONGITUDE'] ?? '0.0';
+  static final _startRemoteGPSID = dotenv.env['REMOTE_GPS_ID'] ?? '';
   static final _startGPSUsername = dotenv.env['GPS_USERNAME'] ?? '';
   static final _startGPSPassword = dotenv.env['GPS_PASSWORD'] ?? '';
   static final _startGPSIP = dotenv.env['GPS_IP'] ?? '';
@@ -88,11 +95,10 @@ class SecureStorage {
 
   static final _startTollingEnabled = dotenv.env['TOLLING_ENABLED'] != null ? (dotenv.env['TOLLING_ENABLED']!.toLowerCase() == 'true') : true;
   static final _startShowTims = dotenv.env['SHOW_TIMS'] != null ? (dotenv.env['SHOW_TIMS']!.toLowerCase() == 'true') : true;
+  static final _startHideRemoteVehicleMessages = dotenv.env['HIDE_REMOTE_VEHICLE_MESSAGES'] != null ? (dotenv.env['HIDE_REMOTE_VEHICLE_MESSAGES']!.toLowerCase() == 'true') : false;
 
   static final _startDisableTUMRetry = dotenv.env['DISABLE_TUM_RETRY'] != null ? (dotenv.env['DISABLE_TUM_RETRY']!.toLowerCase() == 'true') : false;
-  static final _startUseGpsTimestampForSendTime = dotenv.env['USE_GPS_TIMESTAMP_FOR_SEND_TIME'] != null
-      ? (dotenv.env['USE_GPS_TIMESTAMP_FOR_SEND_TIME']!.toLowerCase() == 'true')
-      : false;
+  static final _startUseGpsTimestampForSendTime = dotenv.env['USE_GPS_TIMESTAMP_FOR_SEND_TIME'] != null ? (dotenv.env['USE_GPS_TIMESTAMP_FOR_SEND_TIME']!.toLowerCase() =='true'): false;
 
   static final _startS3AccessKey = dotenv.env['S3_ACCESS_KEY'] ?? "";
   static final _startS3SecretKey = dotenv.env['S3_SECRET_KEY'] ?? "";
@@ -126,7 +132,10 @@ class SecureStorage {
   Future<String> getOBUIP() async => (await _storage.read(key: _keyOBUIP)) ?? _startOBUIP;
   Future<String> getPathToFollow() async => (await _storage.read(key: _keyPathToFollow)) ?? _startPathToFollow;
   Future<double> getStaticGPSLatitude() async => double.tryParse(await _storage.read(key: _keyStaticGPSLatitude) ?? _startStaticGPSLatitude) ?? 0.0;
-  Future<double> getStaticGPSLongitude() async => double.tryParse(await _storage.read(key: _keyStaticGPSLongitude) ?? _startStaticGPSLongitude) ?? 0.0;
+  Future<double> getStaticGPSLongitude() async =>double.tryParse(await _storage.read(key: _keyStaticGPSLongitude) ??_startStaticGPSLongitude) ??0.0;
+  Future<double> getRemoteGPSDefaultLatitude() async => double.tryParse(await _storage.read(key: _keyRemoteGPSDefaultLatitude) ?? _startRemoteGPSDefaultLatitude) ?? 0.0;
+  Future<double> getRemoteGPSDefaultLongitude() async => double.tryParse(await _storage.read(key: _keyRemoteGPSDefaultLongitude) ?? _startRemoteGPSDefaultLongitude) ?? 0.0;
+  Future<String> getRemoteGPSID() async => (await _storage.read(key: _keyRemoteGPSID)) ?? _startRemoteGPSID;
   Future<String> getGPSType() async => (await _storage.read(key: _keyGPSType)) ?? _startGPSType;
   Future<bool> getManualRegistrationMode() async =>
       (await _storage.read(key: _keyManualRegistrationMode)) == 'true';
@@ -140,9 +149,9 @@ class SecureStorage {
       (await _storage.read(key: _keyEnableBsmPsmMessages) ?? _startEnableBsmPsmMessages.toString()) == "true";
   Future<bool> getTollingEnabled() async => (await _storage.read(key: _keyTollingEnabled) ?? _startTollingEnabled.toString()) == "true";
   Future<bool> getShowTims() async => (await _storage.read(key: _keyShowTims) ?? _startShowTims.toString()) == "true";
+  Future<bool> getHideRemoteVehicleMessages() async =>(await _storage.read(key: _keyHideRemoteVehicleMessages) ?? _startHideRemoteVehicleMessages.toString()) == "true";
   Future<bool> getDisableTUMRetry() async => (await _storage.read(key: _keyDisableTUMRetry) ?? _startDisableTUMRetry.toString()) == "true";
-  Future<bool> getUseGpsTimestampForSendTime() async =>
-      (await _storage.read(key: _keyUseGpsTimestampForSendTime) ?? _startUseGpsTimestampForSendTime.toString()) == "true";
+  Future<bool> getUseGpsTimestampForSendTime() async => (await _storage.read(key: _keyUseGpsTimestampForSendTime) ?? _startUseGpsTimestampForSendTime.toString()) == "true";
 
   Future<void> setBaseURI(String baseURI) async => await _storage.write(key: _keyBaseURI, value: baseURI);
   Future<void> setUsername(String username) async => await _storage.write(key: _keyUsername, value: username);
@@ -158,6 +167,9 @@ class SecureStorage {
   Future<void> setPathToFollow(String v) => _storage.write(key: _keyPathToFollow, value: v);
   Future<void> setStaticGPSLatitude(double latitude) async => await _storage.write(key: _keyStaticGPSLatitude, value: latitude.toString());
   Future<void> setStaticGPSLongitude(double longitude) async => await _storage.write(key: _keyStaticGPSLongitude, value: longitude.toString());
+  Future<void> setRemoteGPSDefaultLatitude(double latitude) async => await _storage.write(key: _keyRemoteGPSDefaultLatitude, value: latitude.toString());
+  Future<void> setRemoteGPSDefaultLongitude(double longitude) async => await _storage.write(key: _keyRemoteGPSDefaultLongitude, value: longitude.toString());
+  Future<void> setRemoteGPSID(String id) async => await _storage.write(key: _keyRemoteGPSID, value: id);
   Future<void> setGPSType(GPSType gpsType) async => 
       await _storage.write(key: _keyGPSType, value: gpsType.toString().split('.').last);
   Future<void> setBroadcastRate(int broadcastRate) async => await _storage.write(key: _keyBroadcastRate, value: broadcastRate.toString());
@@ -259,7 +271,6 @@ class SecureStorage {
     }
   }
 
-
   Future setTollingEnabled(bool tollingEnabled) async {
     if (tollingEnabled) {
       await _storage.write(key: _keyTollingEnabled, value: "true");
@@ -273,6 +284,14 @@ class SecureStorage {
       await _storage.write(key: _keyShowTims, value: "true");
     } else {
       await _storage.write(key: _keyShowTims, value: "false");
+    }
+  }
+
+  Future setHideRemoteVehicleMessages(bool hideRemoteVehicleMessages) async {
+    if (hideRemoteVehicleMessages) {
+      await _storage.write(key: _keyHideRemoteVehicleMessages, value: "true");
+    } else {
+      await _storage.write(key: _keyHideRemoteVehicleMessages, value: "false");
     }
   }
 
@@ -294,8 +313,7 @@ class SecureStorage {
 
   Future<String> getS3AccessKey() async => await _storage.read(key: _keyS3Accesskey) ?? Future.value(_startS3AccessKey);
   Future<String> getS3SecretKey() async => await _storage.read(key: _keyS3SecretKey) ?? Future.value(_startS3SecretKey);
-  Future<String> getS3BucketName() async =>
-      await _storage.read(key: _keyS3BucketName) ?? Future.value(_startS3BucketName);
+  Future<String> getS3BucketName() async => await _storage.read(key: _keyS3BucketName) ?? Future.value(_startS3BucketName);
   Future<String> getS3Region() async => await _storage.read(key: _keyS3Region) ?? Future.value(_startS3Region);
   Future<String> getS3DestDir() async => await _storage.read(key: _keyS3DestDir) ?? Future.value(_startS3DestDir);
 
@@ -304,5 +322,4 @@ class SecureStorage {
   Future setS3BucketName(String s3BucketName) async => await _storage.write(key: _keyS3BucketName, value: s3BucketName);
   Future setS3Region(String s3Region) async => await _storage.write(key: _keyS3Region, value: s3Region);
   Future setS3DestDir(String s3DestDir) async => await _storage.write(key: _keyS3DestDir, value: s3DestDir);
-
 }
