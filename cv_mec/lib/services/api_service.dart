@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:cv_mec/models/api_responses/v3/acl_rule.dart';
 import 'package:cv_mec/models/etx/registration_retrieval_exception.dart';
 import 'package:cv_mec/services/logging_service.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -10,7 +11,6 @@ import 'package:cv_mec/models/api_responses/mqtt_permission.dart';
 import 'package:cv_mec/models/api_responses/path_response/path_response.dart';
 import 'package:cv_mec/models/api_responses/secrets/secret_response.dart';
 import 'package:cv_mec/models/api_responses/v3/provider_info.dart';
-import 'package:cv_mec/models/api_responses/v3/acl_rules_response.dart';
 import 'package:cv_mec/models/api_responses/v3/credentials_response.dart';
 import 'package:cv_mec/models/etx/full_registration.dart';
 import 'package:cv_mec/models/etx/registration.dart';
@@ -399,10 +399,46 @@ class ApiService extends GetxController {
   }
 
   /// Fetches ACL rules for a specific provider.
+  /// [aclPath] - The partner API path where ACL rules should be retrieved from
+  /// Returns AclRulesResponse with topic permissions and geohash settings.
+  /// Returns null if the request fails or an error occurs.
+  Future<List<AclRule>?> getProviderAclRulesByPath(String aclPath) async {
+    if(token == null){
+      await setupToken();
+    }
+    try {
+      loggingService.addToAppLog("Fetching ACL rules for provider: $aclPath");
+      final String uri = "${settingsController.baseUri.value}${aclPath}";
+
+      final Map<String, String> headers = {"Content-Type": "application/json", "Authorization": "Bearer $token"};
+
+      var response = await _client.get(Uri.parse(uri), headers: headers);
+
+      if (response.statusCode == 200) {
+        dynamic json = jsonDecode(response.body.toString());
+        return (json as List).map((item) => AclRule.fromJson(item)).toList();
+      } else if (response.statusCode == 404) {
+        loggingService.addToAppLog("ACL rules not found for provider: $aclPath");
+        return null;
+      } else {
+        loggingService.showError("Error fetching ACL rules: ${response.statusCode} ${response.body.toString()}");
+        return null;
+      }
+    } on SocketException catch (e) {
+      loggingService.showError("Caught exception when attempting to fetch ACL rules from API: $e");
+      return null;
+    } catch (e) {
+      loggingService.showError("Error fetching ACL rules: $e");
+      return null;
+    }
+  }
+  
+
+  /// Fetches ACL rules for a specific provider.
   /// [providerKey] - The provider identifier (e.g., "etx", "nmi", "av")
   /// Returns AclRulesResponse with topic permissions and geohash settings.
   /// Returns null if the request fails or an error occurs.
-  Future<AclRulesResponse?> getProviderAclRules(String providerKey) async {
+  Future<List<AclRule>?> getProviderAclRules(String providerKey) async {
     if(token == null){
       await setupToken();
     }
@@ -416,7 +452,7 @@ class ApiService extends GetxController {
 
       if (response.statusCode == 200) {
         dynamic json = jsonDecode(response.body.toString());
-        return AclRulesResponse.fromJson(json);
+        return (json as List).map((item) => AclRule.fromJson(item)).toList();
       } else if (response.statusCode == 404) {
         loggingService.addToAppLog("ACL rules not found for provider: $providerKey");
         return null;
@@ -429,6 +465,43 @@ class ApiService extends GetxController {
       return null;
     } catch (e) {
       loggingService.showError("Error fetching ACL rules: $e");
+      return null;
+    }
+  }
+
+  /// Fetches MQTT credentials for a specific provider based on the caller's role.
+  /// [aclPath] - The ACL path for the provider (e.g., "etx", "nmi", "av")
+  /// Returns CredentialsResponse with username and password.
+  /// Returns null if the request fails, the provider has no credentials (404), or an error occurs.
+  /// Note: Credentials are sent with Cache-Control: no-store header for security.
+  Future<CredentialsResponse?> getProviderCredentialsByPath(String aclPath) async {
+    if(token == null){
+      await setupToken();
+    }
+    try {
+      loggingService.addToAppLog("Fetching credentials for provider: $aclPath");
+      final String uri = "${settingsController.baseUri.value}$aclPath";
+
+      final Map<String, String> headers = {"Content-Type": "application/json", "Authorization": "Bearer $token"};
+
+      var response = await _client.get(Uri.parse(uri), headers: headers);
+      print("Credentials Raw Response for provider $aclPath: ${response.body.toString()}");
+
+      if (response.statusCode == 200) {
+        Map<String, dynamic> json = jsonDecode(response.body.toString());
+        return CredentialsResponse.fromJson(json);
+      } else if (response.statusCode == 404) {
+        loggingService.addToAppLog("No credentials found for provider: $aclPath (provider may be anonymous)");
+        return null;
+      } else {
+        loggingService.showError("Error fetching credentials: ${response.statusCode} ${response.body.toString()}");
+        return null;
+      }
+    } on SocketException catch (e) {
+      loggingService.showError("Caught exception when attempting to fetch credentials from API: $e");
+      return null;
+    } catch (e) {
+      loggingService.showError("Error fetching credentials: $e");
       return null;
     }
   }
