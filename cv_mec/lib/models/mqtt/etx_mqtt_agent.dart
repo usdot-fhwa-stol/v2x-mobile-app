@@ -5,6 +5,7 @@ import 'package:cv_mec/models/api_responses/mqtt_permission.dart';
 import 'package:cv_mec/models/etx/full_registration.dart';
 import 'package:cv_mec/models/etx/registration.dart';
 import 'package:cv_mec/models/etx/registration_retrieval_exception.dart';
+import 'package:cv_mec/models/mqtt/certificate_connection_credentials.dart';
 import 'package:cv_mec/models/mqtt/mqtt_agent.dart';
 import 'package:cv_mec/models/msg_types.dart';
 import 'package:cv_mec/models/utils.dart';
@@ -113,7 +114,14 @@ class EtxMqttAgent extends MqttAgent{
     }
     loggingService.addToAppLog("Acquired connection URL for Client ID: ${fullRegistration!.deviceID}. Connection URL: $connectionUrl");
 
-    int result = await mqttService.connect(connectionUrl!, registration);
+    CertificateConnectionCredentials certCredentials = CertificateConnectionCredentials.withDeviceId(
+      fullRegistration!.deviceID,
+      fullRegistration!.certificates.cert,
+      fullRegistration!.certificates.key,
+      fullRegistration!.certificates.ca,
+    );
+
+    int result = await mqttService.connect(connectionUrl!, certCredentials);
     if (result != 0) {
       return 3;
     }

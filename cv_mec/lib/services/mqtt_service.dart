@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io';
 import 'package:cv_mec/controllers/settings_controller.dart';
 import 'dart:typed_data';
-import 'package:cv_mec/models/etx/registration.dart';
+import 'package:cv_mec/models/mqtt/certificate_connection_credentials.dart';
+import 'package:cv_mec/models/mqtt/connection_credentials.dart';
+import 'package:cv_mec/models/mqtt/username_connection_credentials.dart';
 import 'package:cv_mec/services/logging_service.dart';
 import 'package:cv_mec/services/timing.dart';
 import 'package:mqtt_client/mqtt_client.dart';
@@ -38,7 +40,7 @@ class MqttService extends GetxService {
   /// - `0`: Connected successfully.
   /// - `1`: Failed to configure the connection to the MQTT broker. This is likely do to invalid certificates, or bad connection parameters
   /// - `2`: Failed to connect to the MQTT broker after configuration. This means the connection parameters are valid, but the broker could not be reached or refused the connection.
-  Future<int> connect(String connectionURL, Registration? registration) async {
+  Future<int> connect(String connectionURL, ConnectionCredentials? credentials) async {
     deviceId = settingsController.deviceID.value;
     clientId = 'v2x-mobile-app-$deviceId';
     sessionId = 'v2x-mobile-app-session-${const Uuid().v4().substring(0, 16)}';
@@ -46,8 +48,8 @@ class MqttService extends GetxService {
     pongCount=0;
     try {
       
-      if (registration != null) {
-        clientId = registration.deviceID;
+      if (credentials != null && credentials.deviceId != null) {
+        clientId = credentials.deviceId!;
       }
       final uri = Uri.tryParse(connectionURL);
       if (uri == null || uri.scheme != 'mqtt') {
@@ -71,17 +73,26 @@ class MqttService extends GetxService {
       client!.disconnectOnNoResponsePeriod = 5;
       client!.autoReconnect = false;
 
-      if (registration != null) {
-        final context = SecurityContext.defaultContext;
-        context.setClientAuthoritiesBytes(Uint8List.fromList(utf8.encode(registration.certificates.ca)));
-        context.setTrustedCertificatesBytes(Uint8List.fromList(utf8.encode(registration.certificates.ca)));
-        context.useCertificateChainBytes(Uint8List.fromList(utf8.encode(registration.certificates.cert)));
-        context.usePrivateKeyBytes(Uint8List.fromList(utf8.encode(registration.certificates.key)));
-        client!.secure = true;
-        client!.securityContext = context;
+      if (credentials != null && credentials is CertificateConnectionCredentials) {
+          final certCredentials = credentials as CertificateConnectionCredentials;
+          final context = SecurityContext.defaultContext;
+          context.setClientAuthoritiesBytes(Uint8List.fromList(utf8.encode(certCredentials.certificateAuthority ?? '')));
+          context.setTrustedCertificatesBytes(Uint8List.fromList(utf8.encode(certCredentials.certificateAuthority ?? '')));
+          context.useCertificateChainBytes(Uint8List.fromList(utf8.encode(certCredentials.certificate)));
+          context.usePrivateKeyBytes(Uint8List.fromList(utf8.encode(certCredentials.privateKey)));
+          client!.secure = true;
+          client!.securityContext = context;
+          loggingService.logDebug("MQTT Service::Configured certificate-based authentication for client: $clientId");
       }
 
-      final connMess = MqttConnectMessage().withClientIdentifier(clientId).startClean();
+      final connMess = MqttConnectMessage();
+
+      if(credentials != null && credentials is UsernameConnectionCredentials){
+        final userCredentials = credentials as UsernameConnectionCredentials;
+        connMess.withClientIdentifier(clientId).authenticateAs(userCredentials.username, userCredentials.password).startClean();
+      }else{
+        connMess.withClientIdentifier(clientId).startClean();
+      }
       client!.connectionMessage = connMess;
 
       client!.pongCallback = pong;
