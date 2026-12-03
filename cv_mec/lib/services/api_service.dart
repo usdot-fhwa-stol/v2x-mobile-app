@@ -9,6 +9,9 @@ import 'package:cv_mec/controllers/settings_controller.dart';
 import 'package:cv_mec/models/api_responses/mqtt_permission.dart';
 import 'package:cv_mec/models/api_responses/path_response/path_response.dart';
 import 'package:cv_mec/models/api_responses/secrets/secret_response.dart';
+import 'package:cv_mec/models/api_responses/v3/provider_info.dart';
+import 'package:cv_mec/models/api_responses/v3/acl_rules_response.dart';
+import 'package:cv_mec/models/api_responses/v3/credentials_response.dart';
 import 'package:cv_mec/models/etx/full_registration.dart';
 import 'package:cv_mec/models/etx/registration.dart';
 import 'package:get/get.dart';
@@ -234,7 +237,6 @@ class ApiService extends GetxController {
       final Map<String, String> headers = {"Content-Type": "application/json", "Authorization": "Bearer $token"};
       try {
         var response = await _client.get(Uri.parse(uri), headers: headers);
-        print("ACL Response" + response.body.toString());
         if (response.statusCode == 200) {
           List<dynamic> jsonList = jsonDecode(response.body.toString());
           if (jsonList.isNotEmpty) {
@@ -359,4 +361,114 @@ class ApiService extends GetxController {
       return null;
     }
   }
+
+  // V3 Provider API endpoints
+
+  /// Fetches all enabled MQTT providers with their connection settings and payload format.
+  /// Returns a list of ProviderInfo objects containing provider key, connection URL, payload format, etc.
+  /// Returns null if the request fails or an error occurs.
+  Future<List<ProviderInfo>?> getProviders() async {
+    if(token == null){
+      await setupToken();
+    }
+    try {
+      loggingService.addToAppLog("Fetching V3 Providers");
+      final String uri = "${settingsController.baseUri.value}/prd/v3/providers";
+
+      final Map<String, String> headers = {"Content-Type": "application/json", "Authorization": "Bearer $token"};
+
+      var response = await _client.get(Uri.parse(uri), headers: headers);
+
+      if (response.statusCode == 200) {
+        List<dynamic> jsonList = jsonDecode(response.body.toString());
+        return jsonList
+            .cast<Map<String, dynamic>>()
+            .map((item) => ProviderInfo.fromJson(item))
+            .toList();
+      } else {
+        loggingService.showError("Error fetching providers: ${response.statusCode} ${response.body.toString()}");
+        return null;
+      }
+    } on SocketException catch (e) {
+      loggingService.showError("Caught exception when attempting to fetch providers from API: $e");
+      return null;
+    } catch (e) {
+      loggingService.showError("Error fetching providers: $e");
+      return null;
+    }
+  }
+
+  /// Fetches ACL rules for a specific provider.
+  /// [providerKey] - The provider identifier (e.g., "etx", "nmi", "av")
+  /// Returns AclRulesResponse with topic permissions and geohash settings.
+  /// Returns null if the request fails or an error occurs.
+  Future<AclRulesResponse?> getProviderAclRules(String providerKey) async {
+    if(token == null){
+      await setupToken();
+    }
+    try {
+      loggingService.addToAppLog("Fetching ACL rules for provider: $providerKey");
+      final String uri = "${settingsController.baseUri.value}/prd/v3/providers/$providerKey/acl-rules";
+
+      final Map<String, String> headers = {"Content-Type": "application/json", "Authorization": "Bearer $token"};
+
+      var response = await _client.get(Uri.parse(uri), headers: headers);
+
+      if (response.statusCode == 200) {
+        dynamic json = jsonDecode(response.body.toString());
+        return AclRulesResponse.fromJson(json);
+      } else if (response.statusCode == 404) {
+        loggingService.addToAppLog("ACL rules not found for provider: $providerKey");
+        return null;
+      } else {
+        loggingService.showError("Error fetching ACL rules: ${response.statusCode} ${response.body.toString()}");
+        return null;
+      }
+    } on SocketException catch (e) {
+      loggingService.showError("Caught exception when attempting to fetch ACL rules from API: $e");
+      return null;
+    } catch (e) {
+      loggingService.showError("Error fetching ACL rules: $e");
+      return null;
+    }
+  }
+
+  /// Fetches MQTT credentials for a specific provider based on the caller's role.
+  /// [providerKey] - The provider identifier (e.g., "etx", "nmi", "av")
+  /// Returns CredentialsResponse with username and password.
+  /// Returns null if the request fails, the provider has no credentials (404), or an error occurs.
+  /// Note: Credentials are sent with Cache-Control: no-store header for security.
+  Future<CredentialsResponse?> getProviderCredentials(String providerKey) async {
+    if(token == null){
+      await setupToken();
+    }
+    try {
+      loggingService.addToAppLog("Fetching credentials for provider: $providerKey");
+      final String uri = "${settingsController.baseUri.value}/prd/v3/providers/$providerKey/credentials";
+
+      final Map<String, String> headers = {"Content-Type": "application/json", "Authorization": "Bearer $token"};
+
+      var response = await _client.get(Uri.parse(uri), headers: headers);
+      print("Credentials Raw Response for provider $providerKey: ${response.body.toString()}");
+
+      if (response.statusCode == 200) {
+        Map<String, dynamic> json = jsonDecode(response.body.toString());
+        return CredentialsResponse.fromJson(json);
+      } else if (response.statusCode == 404) {
+        loggingService.addToAppLog("No credentials found for provider: $providerKey (provider may be anonymous)");
+        return null;
+      } else {
+        loggingService.showError("Error fetching credentials: ${response.statusCode} ${response.body.toString()}");
+        return null;
+      }
+    } on SocketException catch (e) {
+      loggingService.showError("Caught exception when attempting to fetch credentials from API: $e");
+      return null;
+    } catch (e) {
+      loggingService.showError("Error fetching credentials: $e");
+      return null;
+    }
+  }
 }
+
+
