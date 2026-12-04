@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cv_mec/models/api_responses/v3/acl_rule.dart';
+import 'package:cv_mec/models/api_responses/v3/credentials.dart';
+import 'package:cv_mec/models/api_responses/v3/message_topics.dart';
 import 'package:cv_mec/models/etx/registration_retrieval_exception.dart';
 import 'package:cv_mec/services/logging_service.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -11,7 +13,6 @@ import 'package:cv_mec/models/api_responses/mqtt_permission.dart';
 import 'package:cv_mec/models/api_responses/path_response/path_response.dart';
 import 'package:cv_mec/models/api_responses/secrets/secret_response.dart';
 import 'package:cv_mec/models/api_responses/v3/provider_info.dart';
-import 'package:cv_mec/models/api_responses/v3/credentials_response.dart';
 import 'package:cv_mec/models/etx/full_registration.dart';
 import 'package:cv_mec/models/etx/registration.dart';
 import 'package:get/get.dart';
@@ -469,12 +470,82 @@ class ApiService extends GetxController {
     }
   }
 
+  /// Fetches message topics configuration for a specific provider.
+  /// [providerKey] - The provider identifier (e.g., "av", "etx", "nmi")
+  /// Returns MessageTopics containing publish and subscribe message topics.
+  /// Returns null if the request fails or an error occurs.
+  Future<MessageTopics?> getMessageTopics(String providerKey) async {
+    if(token == null){
+      await setupToken();
+    }
+    try {
+      loggingService.addToAppLog("Fetching message topics for provider: $providerKey");
+      final String uri = "${settingsController.baseUri.value}/prd/v3/providers/$providerKey/message-topics";
+
+      final Map<String, String> headers = {"Content-Type": "application/json", "Authorization": "Bearer $token"};
+
+      var response = await _client.get(Uri.parse(uri), headers: headers);
+
+      if (response.statusCode == 200) {
+        dynamic json = jsonDecode(response.body.toString());
+        return MessageTopics.fromJson(json);
+      } else if (response.statusCode == 404) {
+        loggingService.addToAppLog("Message topics not found for provider: $providerKey");
+        return null;
+      } else {
+        loggingService.showError("Error fetching message topics: ${response.statusCode} ${response.body.toString()}");
+        return null;
+      }
+    } on SocketException catch (e) {
+      loggingService.showError("Caught exception when attempting to fetch message topics from API: $e");
+      return null;
+    } catch (e) {
+      loggingService.showError("Error fetching message topics: $e");
+      return null;
+    }
+  }
+
+  /// Fetches message topics configuration for a specific provider by path.
+  /// [path] - The API path to fetch message topics from
+  /// Returns MessageTopics containing publish and subscribe message topics.
+  /// Returns null if the request fails or an error occurs.
+  Future<MessageTopics?> getMessageTopicsByPath(String path) async {
+    if(token == null){
+      await setupToken();
+    }
+    try {
+      loggingService.addToAppLog("Fetching message topics for path: $path");
+      final String uri = "${settingsController.baseUri.value}$path";
+
+      final Map<String, String> headers = {"Content-Type": "application/json", "Authorization": "Bearer $token"};
+
+      var response = await _client.get(Uri.parse(uri), headers: headers);
+
+      if (response.statusCode == 200) {
+        dynamic json = jsonDecode(response.body.toString());
+        return MessageTopics.fromJson(json);
+      } else if (response.statusCode == 404) {
+        loggingService.addToAppLog("Message topics not found for path: $path");
+        return null;
+      } else {
+        loggingService.showError("Error fetching message topics: ${response.statusCode} ${response.body.toString()}");
+        return null;
+      }
+    } on SocketException catch (e) {
+      loggingService.showError("Caught exception when attempting to fetch message topics from API: $e");
+      return null;
+    } catch (e) {
+      loggingService.showError("Error fetching message topics: $e");
+      return null;
+    }
+  }
+
   /// Fetches MQTT credentials for a specific provider based on the caller's role.
   /// [aclPath] - The ACL path for the provider (e.g., "etx", "nmi", "av")
-  /// Returns CredentialsResponse with username and password.
+  /// Returns Credentials with username and password.
   /// Returns null if the request fails, the provider has no credentials (404), or an error occurs.
   /// Note: Credentials are sent with Cache-Control: no-store header for security.
-  Future<CredentialsResponse?> getProviderCredentialsByPath(String aclPath) async {
+  Future<Credentials?> getProviderCredentialsByPath(String aclPath) async {
     if(token == null){
       await setupToken();
     }
@@ -489,7 +560,7 @@ class ApiService extends GetxController {
 
       if (response.statusCode == 200) {
         Map<String, dynamic> json = jsonDecode(response.body.toString());
-        return CredentialsResponse.fromJson(json);
+        return Credentials.fromJson(json);
       } else if (response.statusCode == 404) {
         loggingService.addToAppLog("No credentials found for provider: $aclPath (provider may be anonymous)");
         return null;
@@ -508,10 +579,10 @@ class ApiService extends GetxController {
 
   /// Fetches MQTT credentials for a specific provider based on the caller's role.
   /// [providerKey] - The provider identifier (e.g., "etx", "nmi", "av")
-  /// Returns CredentialsResponse with username and password.
+  /// Returns Credentials with username and password.
   /// Returns null if the request fails, the provider has no credentials (404), or an error occurs.
   /// Note: Credentials are sent with Cache-Control: no-store header for security.
-  Future<CredentialsResponse?> getProviderCredentials(String providerKey) async {
+  Future<Credentials?> getProviderCredentials(String providerKey) async {
     if(token == null){
       await setupToken();
     }
@@ -526,7 +597,7 @@ class ApiService extends GetxController {
 
       if (response.statusCode == 200) {
         Map<String, dynamic> json = jsonDecode(response.body.toString());
-        return CredentialsResponse.fromJson(json);
+        return Credentials.fromJson(json);
       } else if (response.statusCode == 404) {
         loggingService.addToAppLog("No credentials found for provider: $providerKey (provider may be anonymous)");
         return null;
