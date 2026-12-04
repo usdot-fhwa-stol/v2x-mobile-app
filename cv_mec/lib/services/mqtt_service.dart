@@ -52,8 +52,8 @@ class MqttService extends GetxService {
         clientId = credentials.deviceId!;
       }
       final uri = Uri.tryParse(connectionURL);
-      if (uri == null || uri.scheme != 'mqtt') {
-        throw const FormatException('Invalid MQTT URL');
+      if (uri == null) {
+        throw FormatException('Invalid MQTT URL: $uri');
       }
       final host = uri.host;
       final port = uri.hasPort ? uri.port : 1883; // Default MQTT port
