@@ -48,6 +48,9 @@ class SecureStorage {
 
   static const _keyEnableIssSigning = "enableIssSigning";
   static const _keyIssScmsToken = "issScmsToken";
+  
+  // Provider agent management keys
+  static const _keyProviderAgentEnabledPrefix = "provider_agent_enabled_";
 
   static const _keyEnableIssMqtt = "enableIssMqtt";
   static const _keyEnableEtxMqtt = "enableEtxMqtt";
@@ -322,4 +325,13 @@ class SecureStorage {
   Future setS3BucketName(String s3BucketName) async => await _storage.write(key: _keyS3BucketName, value: s3BucketName);
   Future setS3Region(String s3Region) async => await _storage.write(key: _keyS3Region, value: s3Region);
   Future setS3DestDir(String s3DestDir) async => await _storage.write(key: _keyS3DestDir, value: s3DestDir);
+
+  // Provider agent management methods
+  Future<bool?> getProviderAgentEnabled(String providerKey) async {
+    final String? value = await _storage.read(key: '$_keyProviderAgentEnabledPrefix$providerKey');
+    return value == null ? null : value.toLowerCase() == 'true';
+  }
+
+  Future setProviderAgentEnabled(String providerKey, bool enabled) async => 
+    await _storage.write(key: '$_keyProviderAgentEnabledPrefix$providerKey', value: enabled.toString());
 }

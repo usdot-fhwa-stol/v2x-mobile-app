@@ -46,6 +46,7 @@ import 'package:cv_mec/controllers/obd_controller.dart';
 import 'package:cv_mec/controllers/settings_controller.dart';
 import 'package:cv_mec/main.dart';
 import 'package:cv_mec/models/api_responses/path_response/vehicle_path.dart';
+import 'package:cv_mec/models/api_responses/v3/provider_info.dart';
 import 'package:cv_mec/models/augmented_position.dart';
 import 'package:cv_mec/models/data_queue.dart';
 import 'package:cv_mec/models/geometry_direction.dart';
@@ -71,6 +72,7 @@ import 'package:cv_mec/models/mqtt/etx_mqtt_agent.dart';
 import 'package:cv_mec/models/mqtt/iss_mqtt_agent.dart';
 import 'package:cv_mec/models/mqtt/mqtt_agent_manager.dart';
 import 'package:cv_mec/models/mqtt/pc5_mqtt_agent.dart';
+import 'package:cv_mec/models/mqtt/api_provider_agent.dart';
 import 'package:cv_mec/models/mqtt_decode_settings.dart';
 import 'package:cv_mec/models/msg_types.dart';
 import 'package:cv_mec/models/received_messages/receieved_msg.dart';
@@ -88,6 +90,7 @@ import 'package:cv_mec/models/vehicle.dart';
 import 'package:cv_mec/services/gpsd_service.dart';
 import 'package:cv_mec/services/logging_service.dart';
 import 'package:cv_mec/services/path_service.dart';
+import 'package:cv_mec/services/api_service.dart';
 import 'package:cv_mec/services/remote_gps.dart';
 import 'package:cv_mec/services/remote_location_service.dart';
 import 'package:cv_mec/services/asn_service.dart';
@@ -152,6 +155,7 @@ class MapState extends State<MapPage> with RouteAware {
   SettingsController settingsController = Get.find<SettingsController>();
   S3Service awsService = Get.find<S3Service>();
   ConfigurationController configController = Get.find<ConfigurationController>();
+  ApiService apiService = Get.find<ApiService>();
   IssScms scms = Get.find<IssScms>();
 
   TimManager timManager = TimManager();
@@ -279,6 +283,7 @@ class MapState extends State<MapPage> with RouteAware {
 
     currentLightState = lightStateMap[MovementPhaseState.UNAVAILABLE]!;
 
+    
     if (debugMode) {
 
       TravelerInformation plugfest5 = asnService.decodeTim(TestData.plugfestWeatherPolygonTim);
@@ -357,7 +362,11 @@ class MapState extends State<MapPage> with RouteAware {
         return;
       }
 
+      // Fetch provider list from API
+      await settingsController.fetchProviders();
+
       await connectMqttAgents();
+      
       if (!mounted) {
         return;
       }
@@ -375,6 +384,11 @@ class MapState extends State<MapPage> with RouteAware {
 
 
     });
+
+    
+    ASNService.hexToBytes("0014251D8E2702397713A66880901EB20A2580007FFFFFFFFFFFBD29FDFA1FA100000020000A0178");
+    // processIncomingMessage("", "", ASNService.hexToBytes("0014251D8E2702397713A66880901EB20A2580007FFFFFFFFFFFBD29FDFA1FA100000020000A0178"), DateTime.now(), DateTime.now(), "SIM");
+
 
     obdController.checkRootStatus();
   }
@@ -441,6 +455,25 @@ class MapState extends State<MapPage> with RouteAware {
     if(settingsController.enableIssMqtt.value){
       loggingService.addToAppLog("Adding ISS MQTT Agent");
       mqttAgents.addAgent(IssMqttAgent(processIncomingMessage));
+    }
+
+    // Add provider agents from API
+    for (ProviderInfo provider in settingsController.providerList) {
+      if (settingsController.isProviderAgentEnabled(provider.key)) {
+        try {
+
+          if(provider.key != 'etx'){
+            loggingService.addToAppLog("Adding provider MQTT agent: ${provider.key} (${provider.type})");
+            mqttAgents.addAgent(
+              ApiProviderAgent(provider,processIncomingMessage),
+            );
+          }
+          
+          
+        } catch (e) {
+          loggingService.showError("Error adding provider agent ${provider.key}: $e");
+        }
+      }
     }
 
     mqttAgents.setPosition(currentPosition);
@@ -874,6 +907,7 @@ class MapState extends State<MapPage> with RouteAware {
 
   void processIncomingMessage(String? broker, String topic, List<int> bytes, DateTime recTime, DateTime? sendTime, String source) async {
     
+    decodeIsolateReady = false;
     // if the decode isolate is ready, use it to decode the message asynchronously
     if (decodeIsolateReady) {
       mqttDecodeIsolate.decodeMessage(

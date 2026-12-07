@@ -1,4 +1,6 @@
 import 'package:cv_mec/models/api_responses/secrets/secret_response.dart';
+import 'package:cv_mec/models/api_responses/v3/acl_rule.dart';
+import 'package:cv_mec/models/api_responses/v3/provider_info.dart';
 import 'package:cv_mec/models/gps_type.dart';
 import 'package:cv_mec/services/api_service.dart';
 import 'package:cv_mec/services/logging_service.dart';
@@ -116,6 +118,12 @@ class SettingsController extends GetxController {
   RxString s3DestDir = (dotenv.env['S3_DESTINATION'] ?? "").obs;
 
   RxBool changedBrokerSettings = false.obs;
+
+  // Provider agent management
+  RxList<ProviderInfo> providerList = <ProviderInfo>[].obs;
+  Map<String, bool> providerAgentEnabled = {};
+  Map<String, List<AclRule>> providerAclRulesCache = {};
+  Map<String, DateTime> providerCacheTimestamp = {};
 
   Rx<IconSize> iconSize = IconSize.small.obs;
   Rx<int> screenWidth = 0.obs;
@@ -306,5 +314,89 @@ class SettingsController extends GetxController {
       default:
         return GPSType.mobile; // Default to mobile if unknown
     }
+  }
+
+  /// Fetches the list of available providers from the API and caches them.
+  /// Returns the list of providers or null if fetch fails.
+  Future<List<ProviderInfo>?> fetchProviders() async {
+    try {
+      log.addToAppLog("Fetching provider list from API");
+      
+      final List<ProviderInfo>? providers = await apiService.getProviders();
+      
+      if (providers != null && providers.isNotEmpty) {
+        providerList.value = providers;
+        log.addToAppLog("Successfully fetched ${providers.length} providers");
+        
+        // Load ACL rules and enabled state for each provider
+        for (ProviderInfo provider in providers) {
+          await _loadProviderData(provider.key);
+        }
+        
+        return providers;
+      } else {
+        log.showWarning("No providers available from API");
+        return null;
+      }
+    } catch (e) {
+      log.showError("Error fetching providers: $e");
+      return null;
+    }
+  }
+
+  /// Loads ACL rules and enabled state for a specific provider.
+  Future<void> _loadProviderData(String providerKey) async {
+    try {
+      // Load ACL rules
+      final List<AclRule>? aclRules = await apiService.getProviderAclRules(providerKey);
+      if (aclRules != null) {
+        providerAclRulesCache[providerKey] = aclRules;
+        providerCacheTimestamp[providerKey] = DateTime.now();
+      }
+
+      // Load enabled state from secure storage
+      final bool? isEnabled = await secureStorage.getProviderAgentEnabled(providerKey);
+      providerAgentEnabled[providerKey] = isEnabled ?? false;
+    } catch (e) {
+      log.showWarning("Error loading data for provider $providerKey: $e");
+    }
+  }
+
+  /// Gets the enabled state for a provider agent.
+  bool isProviderAgentEnabled(String providerKey) {
+    return providerAgentEnabled[providerKey] ?? false;
+  }
+
+  /// Sets the enabled state for a provider agent and persists it.
+  Future<void> setProviderAgentEnabled(String providerKey, bool enabled) async {
+    try {
+      providerAgentEnabled[providerKey] = enabled;
+      await secureStorage.setProviderAgentEnabled(providerKey, enabled);
+      log.addToAppLog("Provider $providerKey enabled state set to: $enabled");
+    } catch (e) {
+      log.showError("Error setting provider agent enabled state: $e");
+    }
+  }
+
+  /// Gets the cached ACL rules for a provider.
+  List<AclRule>? getProviderAclRules(String providerKey) {
+    return providerAclRulesCache[providerKey];
+  }
+
+  /// Gets a provider by its key.
+  ProviderInfo? getProviderByKey(String key) {
+    try {
+      return providerList.firstWhere((provider) => provider.key == key);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /// Clears all cached provider data.
+  void clearProviderCache() {
+    providerList.clear();
+    providerAgentEnabled.clear();
+    providerAclRulesCache.clear();
+    providerCacheTimestamp.clear();
   }
 }

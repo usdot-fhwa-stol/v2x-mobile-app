@@ -595,6 +595,40 @@ class SettingsPage extends StatelessWidget {
                       }
                     }),
         ) : Container(),
+        // Provider agents from API
+        Obx(() => controller.providerList.isNotEmpty
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                    child: Text(
+                      'Provider Agents',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  ...controller.providerList.map((provider) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8.0),
+                      child: SwitchListTile(
+                        title: Text(provider.displayName),
+                        subtitle: Text(
+                          '${provider.type} - ${provider.mqtt.host}:${provider.mqtt.port}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        value: controller.isProviderAgentEnabled(provider.key),
+                        onChanged: (value) async {
+                          if (value != controller.isProviderAgentEnabled(provider.key)) {
+                            await controller.setProviderAgentEnabled(provider.key, value);
+                            controller.changedBrokerSettings.value = true;
+                          }
+                        },
+                      ),
+                    );
+                  }).toList(),
+                ],
+              )
+            : Container()),
         controller.showManualRegistration ? Obx(() => SwitchListTile(
                 title: const Text("Enable Manual Registration"),
                 value: paramController.manualRegistrationMode.value,

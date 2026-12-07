@@ -191,12 +191,13 @@ class ASNService extends GetxController {
   }
 
   BasicSafetyMessage parseBSM(Pointer<Pointer<Void>> message) {
+    print("Parse BSM Start");
     Pointer<C.MessageFrame> messageFrameValuePtr = message.value.cast<C.MessageFrame>();
     C.MessageFrame messageFrame = messageFrameValuePtr.ref;
     C.BasicSafetyMessage cBsm = messageFrame.value.choice.BasicSafetyMessage;
 
     BasicSafetyMessage bsm = BasicSafetyMessage.fromC(cBsm);
-
+    print("Parse BSM End");
     return bsm;
   }
 
