@@ -385,11 +385,6 @@ class MapState extends State<MapPage> with RouteAware {
 
     });
 
-    
-    ASNService.hexToBytes("0014251D8E2702397713A66880901EB20A2580007FFFFFFFFFFFBD29FDFA1FA100000020000A0178");
-    // processIncomingMessage("", "", ASNService.hexToBytes("0014251D8E2702397713A66880901EB20A2580007FFFFFFFFFFFBD29FDFA1FA100000020000A0178"), DateTime.now(), DateTime.now(), "SIM");
-
-
     obdController.checkRootStatus();
   }
 
@@ -907,7 +902,6 @@ class MapState extends State<MapPage> with RouteAware {
 
   void processIncomingMessage(String? broker, String topic, List<int> bytes, DateTime recTime, DateTime? sendTime, String source) async {
     
-    decodeIsolateReady = false;
     // if the decode isolate is ready, use it to decode the message asynchronously
     if (decodeIsolateReady) {
       mqttDecodeIsolate.decodeMessage(
