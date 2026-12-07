@@ -34,12 +34,12 @@ class SettingsPage extends StatelessWidget {
       TextEditingController();
   final TextEditingController scmsApiTokenController = TextEditingController();
   final TextEditingController broadcastRateController = TextEditingController();
-  final TextEditingController staticGPSLatitudeController =
-      TextEditingController();
-  final TextEditingController staticGPSLongitudeController =
-      TextEditingController();
-  final TextEditingController issMqttBrokerUrlController =
-      TextEditingController();
+  final TextEditingController staticGPSLatitudeController = TextEditingController();
+  final TextEditingController staticGPSLongitudeController = TextEditingController();
+  final TextEditingController remoteGPSDefaultLatitudeController = TextEditingController();
+  final TextEditingController remoteGPSDefaultLongitudeController = TextEditingController();
+  final TextEditingController remoteGPSIDController = TextEditingController();
+  final TextEditingController issMqttBrokerUrlController = TextEditingController();
   final TextEditingController screenWidthController = TextEditingController();
   final TextEditingController screenHeightController = TextEditingController();
 
@@ -60,14 +60,13 @@ class SettingsPage extends StatelessWidget {
     pc5BrokerUrlController.text = controller.pc5BrokerUrl.value;
     issScmsTokenController.text = controller.issScmsToken.value;
     broadcastRateController.text = controller.broadcastRate.value.toString();
-    registrationLatitudeController.text =
-        paramController.manualLatitude.toString();
-    registrationLongitudeController.text =
-        paramController.manualLongitude.toString();
-    staticGPSLatitudeController.text =
-        controller.staticGPSLatitude.value.toString();
-    staticGPSLongitudeController.text =
-        controller.staticGPSLongitude.value.toString();
+    registrationLatitudeController.text =paramController.manualLatitude.toString();
+    registrationLongitudeController.text = paramController.manualLongitude.toString();
+    staticGPSLatitudeController.text = controller.staticGPSLatitude.value.toString();
+    staticGPSLongitudeController.text = controller.staticGPSLongitude.value.toString();
+    remoteGPSDefaultLatitudeController.text = controller.remoteGPSDefaultLatitude.value.toString();
+    remoteGPSDefaultLongitudeController.text = controller.remoteGPSDefaultLongitude.value.toString();
+    remoteGPSIDController.text = controller.remoteGPSID.value;
     issMqttBrokerUrlController.text = controller.issMqttBrokerUrl.value;
     screenWidthController.text = controller.screenWidth.value.toString();
     screenHeightController.text = controller.screenHeight.value.toString();
@@ -93,9 +92,10 @@ class SettingsPage extends StatelessWidget {
                       appearanceSection(),
                     ]),
                   ),
-                ))),
-          ),
-        ));
+          ))
+        ),
+      ),
+    ));
   }
 
   versionHeader() {
@@ -196,32 +196,32 @@ class SettingsPage extends StatelessWidget {
         ),
         verticalSpaceSmall,
         controller.showBaseUri ? Padding(
-          padding: const EdgeInsets.only(bottom: 20.0, top: 10.0),
-          child: TextField(
-            decoration: const InputDecoration(labelText: 'Base URI'),
-            controller: baseUriController,
-            obscureText: false,
-            onChanged: (value) async {
-              if (value != controller.baseUri.value) {
-                controller.baseUri.value = value;
-                await controller.secureStorage.setBaseURI(value);
-              }
-            },
-          ),
+                padding: const EdgeInsets.only(bottom: 20.0, top: 10.0),
+                child: TextField(
+                  decoration: const InputDecoration(labelText: 'Base URI'),
+                  controller: baseUriController,
+                  obscureText: false,
+                  onChanged: (value) async {
+                    if (value != controller.baseUri.value) {
+                      controller.baseUri.value = value;
+                      await controller.secureStorage.setBaseURI(value);
+                    }
+                  },
+                ),
         ) : Container(),
         controller.showDeviceID ? Padding(
-          padding: const EdgeInsets.only(bottom: 20.0),
-          child: TextField(
-            decoration: const InputDecoration(labelText: 'Device ID'),
-            controller: deviceIDController,
-            obscureText: false,
-            onChanged: (value) async {
-              if (value != controller.deviceID.value) {
-                controller.deviceID.value = value;
-                await controller.secureStorage.setDeviceID(value);
-              }
-            },
-          ),
+                padding: const EdgeInsets.only(bottom: 20.0),
+                child: TextField(
+                  decoration: const InputDecoration(labelText: 'Device ID'),
+                  controller: deviceIDController,
+                  obscureText: false,
+                  onChanged: (value) async {
+                    if (value != controller.deviceID.value) {
+                      controller.deviceID.value = value;
+                      await controller.secureStorage.setDeviceID(value);
+                    }
+                  },
+                ),
         ) : Container(),
         verticalSpaceMedium,
         controller.gpsTypes.isNotEmpty
@@ -229,13 +229,11 @@ class SettingsPage extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: LayoutBuilder(builder: (context, constraints) {
                   final bool useStackedLayout =
-                      MediaQuery.textScalerOf(context).scale(16) >= 20 ||
-                          constraints.maxWidth < 420;
+                        MediaQuery.textScalerOf(context).scale(16) >= 20 || constraints.maxWidth < 420;
 
                   Widget gpsTypeDropdown = DropdownButton<GPSType>(
                     isExpanded: true,
-                    dropdownColor:
-                        Theme.of(Get.context!).scaffoldBackgroundColor,
+                      dropdownColor: Theme.of(Get.context!).scaffoldBackgroundColor,
                     borderRadius: BorderRadius.circular(8),
                     value: controller.gpsType.value,
                     items: (controller.gpsTypes).map((GPSType type) {
@@ -279,10 +277,7 @@ class SettingsPage extends StatelessWidget {
                   );
                 }),
               )
-            : Text('No GPS types available',
-                style: TextStyle(
-                    color:
-                        Theme.of(Get.context!).textTheme.bodyMedium!.color!)),
+            : Text('No GPS types available', style: TextStyle(color: Theme.of(Get.context!).textTheme.bodyMedium!.color!)),
         verticalSpaceSmall,
         Obx(() => controller.gpsType.value == GPSType.cradle
             ? Column(children: [
@@ -352,11 +347,9 @@ class SettingsPage extends StatelessWidget {
                             isExpanded: true,
                             value: controller.pathToFollow.value,
                             hint: const Text('Select an option'),
-                            dropdownColor:
-                                Theme.of(Get.context!).scaffoldBackgroundColor,
+                          dropdownColor: Theme.of(Get.context!).scaffoldBackgroundColor,
                             borderRadius: BorderRadius.circular(8),
-                            items:
-                                controller.availablePaths.map((String value) {
+                          items: controller.availablePaths.map((String value) {
                               return DropdownMenuItem<String>(
                                 value: value,
                                 child: SizedBox(
@@ -373,8 +366,7 @@ class SettingsPage extends StatelessWidget {
                               if (newValue != controller.pathToFollow.value) {
                                 if (newValue != null) {
                                   controller.pathToFollow.value = newValue;
-                                  controller.secureStorage
-                                      .setPathToFollow(newValue);
+                                controller.secureStorage.setPathToFollow(newValue);
                                 }
                               }
                             },
@@ -420,42 +412,84 @@ class SettingsPage extends StatelessWidget {
                 }),
               )
             : const SizedBox.shrink()),
-        Obx(
-          () => controller.gpsType.value == GPSType.static
+        Obx(() => controller.gpsType.value == GPSType.static
               ? Padding(
                   padding: const EdgeInsets.only(bottom: 10.0),
                   child: Column(children: [
                     TextField(
-                      decoration: const InputDecoration(
-                          labelText: 'Static GPS Latitude'),
+                    decoration: const InputDecoration(labelText: 'Static GPS Latitude'),
                       controller: staticGPSLatitudeController,
                       obscureText: false,
                       onChanged: (value) async {
-                        if (value !=
-                            controller.staticGPSLatitude.value.toString()) {
+                      if (value != controller.staticGPSLatitude.value.toString()) {
                           final parsed = double.tryParse(value);
                           if (parsed != null) {
                             controller.staticGPSLatitude.value = parsed;
-                            await controller.secureStorage
-                                .setStaticGPSLatitude(parsed);
+                          await controller.secureStorage.setStaticGPSLatitude(parsed);
                           }
                         }
                       },
                     ),
                     verticalSpaceSmall,
                     TextField(
-                      decoration: const InputDecoration(
-                          labelText: 'Static GPS Longitude'),
+                    decoration: const InputDecoration(labelText: 'Static GPS Longitude'),
                       controller: staticGPSLongitudeController,
                       obscureText: false,
                       onChanged: (value) async {
-                        if (value !=
-                            controller.staticGPSLongitude.value.toString()) {
+                      if (value != controller.staticGPSLongitude.value.toString()) {
                           final parsed = double.tryParse(value);
                           if (parsed != null) {
                             controller.staticGPSLongitude.value = parsed;
-                            await controller.secureStorage
-                                .setStaticGPSLongitude(parsed);
+                          await controller.secureStorage.setStaticGPSLongitude(parsed);
+                          }
+                        }
+                      },
+                    ),
+                  ]),
+                )
+              : const SizedBox.shrink(),
+        ),
+        Obx(() => controller.gpsType.value == GPSType.remote
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: 10.0),
+                  child: Column(children: [
+                    TextField(
+                    decoration: const InputDecoration(labelText: 'Remote GPS ID'),
+                      controller: remoteGPSIDController,
+                      obscureText: false,
+                      onChanged: (value) async {
+                        if (value != controller.remoteGPSID.value) {
+                          controller.remoteGPSID.value = value;
+                          await controller.secureStorage.setRemoteGPSID(value);
+                        }
+                      },
+                    ),
+                    verticalSpaceSmall,
+                    TextField(
+                    decoration: const InputDecoration(labelText: 'Default Latitude'),
+                      controller: remoteGPSDefaultLatitudeController,
+                      obscureText: false,
+                      onChanged: (value) async {
+                      if (value != controller.remoteGPSDefaultLatitude.value.toString()) {
+                          final parsed = double.tryParse(value);
+                          if (parsed != null) {
+                            controller.remoteGPSDefaultLatitude.value = parsed;
+                          await controller.secureStorage.setRemoteGPSDefaultLatitude(parsed);
+                          }
+                        }
+                      },
+                    ),
+                    verticalSpaceSmall,
+                    TextField(
+                    decoration: const InputDecoration(labelText: 'Default Longitude'),
+                      controller: remoteGPSDefaultLongitudeController,
+                      obscureText: false,
+                      onChanged: (value) async {
+                      if (value != controller.remoteGPSDefaultLongitude.value.toString()) {
+                          final parsed = double.tryParse(value);
+                          if (parsed != null) {
+                            controller.remoteGPSDefaultLongitude.value = parsed;
+                          await controller.secureStorage.setRemoteGPSDefaultLongitude(parsed);
                           }
                         }
                       },
@@ -478,30 +512,10 @@ class SettingsPage extends StatelessWidget {
                     .setUseGpsTimestampForSendTime(value);
               }
             }),
-        controller.showBsmPsmMessageSending
-            ? SwitchListTile(
-                title: const Text("Enable BSM / PSM Message Sending"),
-                value: controller.enableBsmPsmMessages.value,
-                onChanged: (value) async {
-                  if (value != controller.enableBsmPsmMessages.value) {
-                    if (!value && controller.enableEtxMqtt.value) {
-                      final confirmed = await confirmDisableBsmWhenEtxEnabled();
-                      if (!confirmed) {
-                        return;
-                      }
-                    }
-                    controller.enableBsmPsmMessages.value = value;
-                    await controller.secureStorage
-                        .setEnableBsmPsmMessages(value);
-                  }
-                })
-            : Container(),
-        (controller.showBroadcastRate && controller.enableBsmPsmMessages.value)
-            ? Padding(
+        controller.showBroadcastRate ? Padding(
                 padding: const EdgeInsets.only(bottom: 10.0),
                 child: TextField(
-                  decoration:
-                      const InputDecoration(labelText: 'Broadcast Rate'),
+            decoration: const InputDecoration(labelText: 'Broadcast Rate'),
                   controller: broadcastRateController,
                   keyboardType: TextInputType.number,
                   inputFormatters: [
@@ -510,17 +524,14 @@ class SettingsPage extends StatelessWidget {
                   ],
                   onChanged: (value) async {
                     final parsed = int.tryParse(value);
-                    if (parsed != null &&
-                        parsed != controller.broadcastRate.value) {
+              if (parsed != null && parsed != controller.broadcastRate.value) {
                       controller.broadcastRate.value = parsed;
                       await controller.secureStorage.setBroadcastRate(parsed);
                     }
                   },
                 ),
-              )
-            : Container(),
-        controller.showPc5
-            ? SwitchListTile(
+        ) : Container(),
+        controller.showPc5 ? SwitchListTile(
                 title: const Text("Enable PC5 MQTT Broker"),
                 value: controller.enablePC5.value,
                 onChanged: (value) async {
@@ -529,8 +540,7 @@ class SettingsPage extends StatelessWidget {
                     await controller.secureStorage.setPC5Enabled(value);
                     controller.changedBrokerSettings.value = true;
                   }
-                })
-            : Container(),
+            }) : Container(),
         Obx(() => (controller.enablePC5.value && controller.showPc5)
             ? TextField(
                 decoration:
@@ -545,8 +555,7 @@ class SettingsPage extends StatelessWidget {
                 },
               )
             : Container()),
-        controller.showIss
-            ? Padding(
+        controller.showIss ? Padding(
                 padding: const EdgeInsets.only(bottom: 10.0),
                 child: SwitchListTile(
                     title: const Text("Enable ISS MQTT Broker"),
@@ -557,15 +566,13 @@ class SettingsPage extends StatelessWidget {
                         await controller.secureStorage.setIssMqttEnabled(value);
                         controller.changedBrokerSettings.value = true;
                       }
-                    }),
-              )
-            : Container(),
-        (controller.showIssBrokerUrl && controller.enableIssMqtt.value)
-            ? Padding(
+              }
+            ),
+        ) : Container(),
+        (controller.showIssBrokerUrl && controller.enableIssMqtt.value) ? Padding(
                 padding: const EdgeInsets.only(bottom: 10.0),
                 child: TextField(
-                  decoration:
-                      const InputDecoration(labelText: 'ISS MQTT Broker URL'),
+            decoration: const InputDecoration(labelText: 'ISS MQTT Broker URL'),
                   controller: issMqttBrokerUrlController,
                   onChanged: (value) async {
                     if (value != controller.issMqttBrokerUrl.value) {
@@ -574,51 +581,36 @@ class SettingsPage extends StatelessWidget {
                     }
                   },
                 ),
-              )
-            : Container(),
-        controller.showEtx
-            ? Padding(
+        ) : Container(),
+        controller.showEtx ? Padding(
                 padding: const EdgeInsets.only(bottom: 10.0),
                 child: SwitchListTile(
                     title: const Text("Enable ETX MQTT Broker"),
                     value: controller.enableEtxMqtt.value,
                     onChanged: (value) async {
                       if (value != controller.enableEtxMqtt.value) {
-                        if (value && !controller.enableBsmPsmMessages.value) {
-                          final confirmed =
-                              await confirmEnableEtxWhenBsmDisabled();
-                          if (!confirmed) {
-                            return;
-                          }
-                        }
                         controller.enableEtxMqtt.value = value;
                         await controller.secureStorage.setEtxMqttEnabled(value);
                         controller.changedBrokerSettings.value = true;
                       }
                     }),
-              )
-            : Container(),
-        controller.showManualRegistration
-            ? Obx(() => SwitchListTile(
+        ) : Container(),
+        controller.showManualRegistration ? Obx(() => SwitchListTile(
                 title: const Text("Enable Manual Registration"),
                 value: paramController.manualRegistrationMode.value,
                 onChanged: (value) async {
                   if (value != paramController.manualRegistrationMode.value) {
                     //paramController.manualRegistrationMode.value = value;
                     await paramController.switchManualRegistrationMode();
-                    await controller.secureStorage
-                        .setManualRegistrationModeEnabled(value);
+                await controller.secureStorage.setManualRegistrationModeEnabled(value);
                     controller.changedBrokerSettings.value = true;
                   }
-                }))
-            : Container(),
-        Obx(() => (paramController.manualRegistrationMode.value &&
-                controller.showManualRegistration)
+            })) : Container(),
+        Obx(() => (paramController.manualRegistrationMode.value && controller.showManualRegistration)
             ? Column(
                 children: [
                   TextField(
-                    decoration: const InputDecoration(
-                        labelText: 'Registration Latitude'),
+                    decoration: const InputDecoration(labelText: 'Registration Latitude'),
                     controller: registrationLatitudeController,
                     onChanged: (value) async {
                       if (value !=
@@ -635,27 +627,20 @@ class SettingsPage extends StatelessWidget {
                   ),
                   verticalSpaceSmall,
                   TextField(
-                    decoration: const InputDecoration(
-                        labelText: 'Registration Longitude'),
+                  decoration: const InputDecoration(labelText: 'Registration Longitude'),
                     controller: registrationLongitudeController,
                     onChanged: (value) async {
-                      if (value !=
-                          paramController.registrationLongitude.value
-                              .toString()) {
-                        paramController.manualLongitude =
-                            double.tryParse(value) ?? 0.0;
-                        paramController.registrationLongitude.value =
-                            double.tryParse(value) ?? 0.0;
-                        await controller.secureStorage.setRegistrationLongitude(
-                            paramController.registrationLongitude.value);
+                    if (value != paramController.registrationLongitude.value.toString()) {
+                      paramController.manualLongitude = double.tryParse(value) ?? 0.0;
+                      paramController.registrationLongitude.value = double.tryParse(value) ?? 0.0;
+                      await controller.secureStorage.setRegistrationLongitude(paramController.registrationLongitude.value);
                       }
                     },
                   )
                 ],
               )
             : Container()),
-        controller.showVzMode
-            ? Obx(() => Padding(
+        controller.showVzMode ? Obx(() => Padding(
                   padding: const EdgeInsets.only(bottom: 10.0),
                   child: SwitchListTile(
                       title: const Text("VZ Mode"),
@@ -666,8 +651,7 @@ class SettingsPage extends StatelessWidget {
                           await controller.secureStorage.setVZMode(value);
                         }
                       }),
-                ))
-            : Container(),
+        )) : Container(),
         Obx(() => SwitchListTile(
             title: const Text("Enable Notifications"),
             value: controller.notificationsEnabled.value,
@@ -702,8 +686,7 @@ class SettingsPage extends StatelessWidget {
               }
             })),
         verticalSpaceSmall,
-        controller.showDemoMode
-            ? Obx(() => SwitchListTile(
+        controller.showDemoMode ? Obx(() => SwitchListTile(
                 title: const Text("Enable Demo Mode"),
                 value: controller.demoMode.value,
                 onChanged: (value) async {
@@ -711,24 +694,19 @@ class SettingsPage extends StatelessWidget {
                     controller.demoMode.value = value;
                     await controller.secureStorage.setDemoMode(value);
                   }
-                }))
-            : Container(),
+            })) : Container(),
         controller.showDemoMode ? verticalSpaceSmall : Container(),
-        controller.showSigning
-            ? SwitchListTile(
+        controller.showSigning ? SwitchListTile(
                 title: const Text("Enable Signing"),
                 value: controller.enableIssScmsSigning.value,
                 onChanged: (value) async {
                   if (value != controller.enableIssScmsSigning.value) {
                     controller.enableIssScmsSigning.value = value;
-                    await controller.secureStorage
-                        .setIssScmsSigningEnabled(value);
+                    await controller.secureStorage.setIssScmsSigningEnabled(value);
                   }
-                })
-            : Container(),
+                }) : Container(),
         controller.showSigning ? verticalSpaceSmall : Container(),
-        controller.showDisableTUMRetry
-            ? SwitchListTile(
+        controller.showDisableTUMRetry ? SwitchListTile(
                 title: const Text("Disable TUM Message Retry"),
                 value: controller.disableTUMRetry.value,
                 onChanged: (value) async {
@@ -736,8 +714,7 @@ class SettingsPage extends StatelessWidget {
                     controller.disableTUMRetry.value = value;
                     await controller.secureStorage.setDisableTUMRetry(value);
                   }
-                })
-            : Container(),
+                }) : Container(),
         controller.showDisableTUMRetry ? verticalSpaceMedium : Container(),
       ],
     );
@@ -764,26 +741,19 @@ class SettingsPage extends StatelessWidget {
                   controller.switchModeState();
                 }),
             verticalSpaceSmall,
-            Platform.isLinux
-                ? Obx(() => Row(
+            Platform.isLinux ? Obx(() => Row(
                       children: [
                         const SizedBox(width: 14),
-                        const Text("Icon Size: ",
-                            style: TextStyle(fontSize: 16)),
+                const Text("Icon Size: ", style: TextStyle(fontSize: 16)),
                         Expanded(child: Container()),
                         DropdownButton<IconSize>(
-                          dropdownColor:
-                              Theme.of(Get.context!).scaffoldBackgroundColor,
+                  dropdownColor: Theme.of(Get.context!).scaffoldBackgroundColor,
                           borderRadius: BorderRadius.circular(8),
                           value: controller.iconSize.value,
                           items: IconSize.values.map((IconSize size) {
                             return DropdownMenuItem<IconSize>(
                               value: size,
-                              child: Text(size
-                                  .toString()
-                                  .split('.')
-                                  .last
-                                  .toUpperCase()),
+                      child: Text(size.toString().split('.').last.toUpperCase()),
                             );
                           }).toList(),
                           onChanged: (value) {
@@ -794,8 +764,7 @@ class SettingsPage extends StatelessWidget {
                           },
                         ),
                       ],
-                    ))
-                : Container(),
+            )) : Container(),
             Padding(
               padding: const EdgeInsets.only(bottom: 8.0),
               child: SwitchListTile(
@@ -803,60 +772,46 @@ class SettingsPage extends StatelessWidget {
                   value: controller.showScreenSizeSettings.value,
                   onChanged: (value) async {
                     controller.setShowScreenSizeSettings(value);
-                    if (value &&
-                        (controller.screenWidth.value == 0 ||
-                            controller.screenHeight.value == 0)) {
-                      controller
-                          .setScreenHeight(screenHeight(Get.context!).toInt());
-                      controller
-                          .setScreenWidth(screenWidth(Get.context!).toInt());
+                  if (value && (controller.screenWidth.value == 0 || controller.screenHeight.value == 0)) {
+                    controller.setScreenHeight(screenHeight(Get.context!).toInt());
+                    controller.setScreenWidth(screenWidth(Get.context!).toInt());
                     }
-                  }),
+                }
             ),
-            controller.showScreenSizeSettings.value
-                ? Padding(
+            ),
+            controller.showScreenSizeSettings.value ? Padding(
                     padding: const EdgeInsets.only(bottom: 8.0),
                     child: Column(
                       children: [
                         TextField(
-                          decoration:
-                              const InputDecoration(labelText: 'Screen Width'),
+                    decoration: const InputDecoration(labelText: 'Screen Width'),
                           controller: screenWidthController,
                           obscureText: false,
                           keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly
-                          ],
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                           onChanged: (value) async {
-                            if (value !=
-                                controller.screenWidth.value.toString()) {
+                      if (value != controller.screenWidth.value.toString()) {
                               if ((int.tryParse(value) ?? 0) < 400) {
                                 controller.setScreenWidth(400);
                               } else {
-                                controller
-                                    .setScreenWidth(int.tryParse(value) ?? 0);
+                          controller.setScreenWidth(int.tryParse(value) ?? 0);
                               }
                             }
                           },
                         ),
                         verticalSpaceSmall,
                         TextField(
-                          decoration:
-                              const InputDecoration(labelText: 'Screen Height'),
+                    decoration: const InputDecoration(labelText: 'Screen Height'),
                           controller: screenHeightController,
                           obscureText: false,
                           keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly
-                          ],
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                           onChanged: (value) async {
-                            if (value !=
-                                controller.screenHeight.value.toString()) {
+                      if (value != controller.screenHeight.value.toString()) {
                               if ((int.tryParse(value) ?? 0) < 700) {
                                 controller.setScreenHeight(700);
                               } else {
-                                controller
-                                    .setScreenHeight(int.tryParse(value) ?? 0);
+                          controller.setScreenHeight(int.tryParse(value) ?? 0);
                               }
                             }
                           },
@@ -865,12 +820,10 @@ class SettingsPage extends StatelessWidget {
                         Row(
                           children: [
                             const SizedBox(width: 14),
-                            const Text("Screen Alignment: ",
-                                style: TextStyle(fontSize: 16)),
+                      const Text("Screen Alignment: ", style: TextStyle(fontSize: 16)),
                             Expanded(child: Container()),
                             DropdownButton<Alignment>(
-                              dropdownColor: Theme.of(Get.context!)
-                                  .scaffoldBackgroundColor,
+                        dropdownColor: Theme.of(Get.context!).scaffoldBackgroundColor,
                               borderRadius: BorderRadius.circular(8),
                               value: controller.screenLocation.value,
                               items: [
@@ -903,20 +856,16 @@ class SettingsPage extends StatelessWidget {
                         )
                       ],
                     ),
-                  )
-                : Container(),
-            controller.showTollingSettings
-                ? SwitchListTile(
+            ) : Container(),
+            controller.showTollingSettings ? SwitchListTile(
                     title: const Text("Show Tolling"),
                     value: controller.tollingEnabled.value,
                     onChanged: (value) async {
                       controller.tollingEnabled.value = value;
                       await controller.secureStorage.setTollingEnabled(value);
-                    })
-                : Container(),
+                }) : Container(),
             verticalSpaceSmall,
-            controller.showTimsSettings
-                ? SwitchListTile(
+            controller.showTimsSettings ? SwitchListTile(
                     title: const Text("Show TIMs"),
                     value: controller.showTims.value,
                     onChanged: (value) async {
@@ -924,6 +873,14 @@ class SettingsPage extends StatelessWidget {
                       await controller.secureStorage.setShowTims(value);
                     })
                 : Container(),
+            verticalSpaceSmall,
+            SwitchListTile(
+                title:
+                    const Text("Hide Remote Vehicle Messages (BSM/PSM/SDSM)"),
+                value: controller.hideRemoteVehicleMessages.value,
+                onChanged: (value) async {
+                  controller.setHideRemoteVehicleMessages(value);
+                }),
           ],
         ));
   }
@@ -949,9 +906,7 @@ class SettingsPage extends StatelessWidget {
       children: [
         Row(children: [
           Icon(icon,
-              color: controller.darkModeState.value
-                  ? darkPrimaryColor
-                  : primaryColor),
+              color: controller.darkModeState.value ? darkPrimaryColor : primaryColor),
           const SizedBox(width: 10),
           Text(sectionTitle,
               style: const TextStyle(fontWeight: FontWeight.bold)),
