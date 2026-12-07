@@ -27,12 +27,20 @@ import 'package:asn1_plugin/j2735/2024/sensor_data_sharing_message/detected_vrud
 import 'package:asn1_plugin/j2735/2024/sensor_data_sharing_message/detected_obstacle_data.dart';
 
 class DetectedObjectOptionalData {
-  late DetectedVehicleData detVeh;
-  late DetectedVRUData detVRU;
-  late DetectedObstacleData detObst;
+  DetectedVehicleData? detVeh;
+  DetectedVRUData? detVRU;
+  DetectedObstacleData? detObst;
+
   DetectedObjectOptionalData.fromC(C.DetectedObjectOptionalData c_obj) {
-    detVeh = DetectedVehicleData.fromC(c_obj.choice.detVeh);
-    detVRU = DetectedVRUData.fromC(c_obj.choice.detVRU);
-    detObst = DetectedObstacleData.fromC(c_obj.choice.detObst);
+
+    if(c_obj.present == 0){
+      detVeh = DetectedVehicleData.fromC(c_obj.choice.detVeh);
+    }
+    else if (c_obj.present == 1){
+      detVRU = DetectedVRUData.fromC(c_obj.choice.detVRU);
+    }
+    else if (c_obj.present == 2){
+      detObst = DetectedObstacleData.fromC(c_obj.choice.detObst);
+    }
   }
 }
