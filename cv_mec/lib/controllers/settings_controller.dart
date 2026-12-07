@@ -121,7 +121,7 @@ class SettingsController extends GetxController {
 
   // Provider agent management
   RxList<ProviderInfo> providerList = <ProviderInfo>[].obs;
-  Map<String, bool> providerAgentEnabled = {};
+  RxMap<String, bool> providerAgentEnabled = <String, bool>{}.obs;
   Map<String, List<AclRule>> providerAclRulesCache = {};
   Map<String, DateTime> providerCacheTimestamp = {};
 
