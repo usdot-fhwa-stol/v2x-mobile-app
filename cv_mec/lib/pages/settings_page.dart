@@ -610,7 +610,7 @@ class SettingsPage extends StatelessWidget {
                   ...controller.providerList.map((provider) {
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 8.0),
-                      child: SwitchListTile(
+                      child: Obx(() => SwitchListTile(
                         title: Text(provider.displayName),
                         subtitle: Text(
                           '${provider.type} - ${provider.mqtt.host}:${provider.mqtt.port}',
@@ -623,7 +623,7 @@ class SettingsPage extends StatelessWidget {
                             controller.changedBrokerSettings.value = true;
                           }
                         },
-                      ),
+                      )),
                     );
                   }).toList(),
                 ],
