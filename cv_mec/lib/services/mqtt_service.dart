@@ -26,8 +26,8 @@ class MqttService extends GetxService {
   static const String etxTag = "ETX";
   static const String pc5Tag = "PC5";
 
-  late String deviceId;
-  late String clientId = '';
+  String deviceId = '';
+  String clientId = '';
   String sessionId = '';
 
   /// Connects to the specified MQTT broker using the provided connection URL and optional registration information.
@@ -151,15 +151,26 @@ class MqttService extends GetxService {
   }
 
   bool matchTopic(String topic, String matchTopic) {
+    
+    // if(topic.contains('TIM')){
+    //   // print("FROG Matching topic: $topic with pattern: $matchTopic");
+    // }
+
     List<String> topicParts = topic.split('/');
     List<String> matchTopicParts = matchTopic.split('/');
 
-    if (topicParts.length != matchTopicParts.length) {
-      return false;
-    }
+    // if (topicParts.length != matchTopicParts.length) {
+    //   // print("FROG Topic parts length: ${topicParts.length}, Match topic parts length: ${matchTopicParts.length}");
+    //   return false;
+    // }
 
     for (int i = 0; i < topicParts.length; i++) {
-      if (topicParts[i] != matchTopicParts[i] && matchTopicParts[i] != '+' && matchTopicParts[i] != "#") {
+      if(matchTopicParts[i] == '#'){
+        return true;
+      }
+
+      if (topicParts[i] != matchTopicParts[i] && matchTopicParts[i] != '+') {
+        // print("FROG Topic part mismatch at index $i: ${topicParts[i]} != ${matchTopicParts[i]}");
         return false;
       }
     }

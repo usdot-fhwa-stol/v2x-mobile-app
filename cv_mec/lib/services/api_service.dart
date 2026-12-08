@@ -108,19 +108,22 @@ class ApiService extends GetxController {
       final Map<String, String> headers = {"Content-Type": "application/json", "Authorization": "Bearer $token"};
 
       var response = await _client.get(Uri.parse(uri), headers: headers);
-
+      
       if (response.statusCode == 200) {
         dynamic registrationDynamic = jsonDecode(response.body.toString());
 
         FullRegistration registration = FullRegistration.fromJson(registrationDynamic);
 
         return registration;
+      } else if (response.statusCode == 403) {
+        loggingService.showWarning("This device does not belong to this vendor. System will invalidate current registration and request a new one.");
+        return null;
       } else if (response.statusCode == 404) {
         loggingService.showError("Registration not found for Device ID: $deviceID");
         return null; // Return null only if the registration is not available. This will indicate to caller that a new registration is needed.
       } else {
         loggingService.showError("Error Code ${response.statusCode} ${response.body.toString()}");
-        throw Exception("Error checking registration: ${response.statusCode} ${response.body.toString()}");
+        throw Exception("Error checking registration for $deviceID: ${response.statusCode} ${response.body.toString()}");
       }
     } on SocketException catch (e) {
       loggingService.showError("Caught exception when attempting to register app with API: $e");
