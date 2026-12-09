@@ -151,18 +151,8 @@ class MqttService extends GetxService {
   }
 
   bool matchTopic(String topic, String matchTopic) {
-    
-    if(matchTopic.contains('TIM')){
-      print("FROG Matching topic: $topic with pattern: $matchTopic");
-    }
-
     List<String> topicParts = topic.split('/');
     List<String> matchTopicParts = matchTopic.split('/');
-
-    // if (topicParts.length != matchTopicParts.length) {
-    //   // print("FROG Topic parts length: ${topicParts.length}, Match topic parts length: ${matchTopicParts.length}");
-    //   return false;
-    // }
 
     for (int i = 0; i < topicParts.length; i++) {
       if(matchTopicParts[i] == '#'){
@@ -170,7 +160,6 @@ class MqttService extends GetxService {
       }
 
       if (topicParts[i] != matchTopicParts[i] && matchTopicParts[i] != '+') {
-        // print("FROG Topic part mismatch at index $i: ${topicParts[i]} != ${matchTopicParts[i]}");
         return false;
       }
     }
@@ -252,7 +241,6 @@ class MqttService extends GetxService {
         }
       }
 
-      print("FROG Subscribing to topic: $topicName with callback: $callback");
       client!.subscribe(topicName, MqttQos.atMostOnce);
       subscriberList[topicName] = callback;
     } else {

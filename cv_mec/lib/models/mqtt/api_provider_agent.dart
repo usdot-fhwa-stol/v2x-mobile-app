@@ -62,7 +62,6 @@ class ApiProviderAgent extends MqttAgent {
     List<AclRule>? rules = await apiService.getProviderAclRulesByPath(providerInfo.aclRulesPath);
     if(rules != null && rules.isNotEmpty){
       aclRules = rules.first;
-
       subscribeTemplateTopics = getTemplateMessageTopics(messageTopics!.subscribe);
       publishTemplateTopics = getTemplateMessageTopics(messageTopics!.publish);
       nonGeohashTopics = getNonGeohashTopics(subscribeTemplateTopics);
@@ -146,16 +145,16 @@ class ApiProviderAgent extends MqttAgent {
 
   @override
   Future<int> updateSubscribers() async{
+    
     if(isConnected()){
       String currentPositionGeohash = getGeohashForCurrentPosition();
       AclRule? rule = aclRules;
       if(previousGeohash != currentPositionGeohash && rule != null){ // Update subscriptions if geohash has changed
-        
 
         int neighborDistance = rule.geohash.subscribeGridRadius;
         Set<String> newSurroundingGeohashes = getGeohashAndNeighbors(currentPositionGeohash, neighborDistance: neighborDistance);
 
-        for(String geohash in geohashTopicMap.keys){
+        for(String geohash in geohashTopicMap.keys.toList()){
           if(!newSurroundingGeohashes.contains(geohash)) {
             for (MessageTopic topic in geohashTopicMap[geohash] ?? []) {
               mqttService.unsubscribe(topic.topic);
@@ -176,7 +175,6 @@ class ApiProviderAgent extends MqttAgent {
       }
       previousGeohash = currentPositionGeohash;
     }
-
     return 0;
   }
 
@@ -487,6 +485,7 @@ class ApiProviderAgent extends MqttAgent {
         mqttService.subscribe(topic.topic, onUperAsnMessage);
         break;
     }
+
   }
 
   void onGeoRelevanceMessage(MqttReceivedMessage<MqttMessage?> message, DateTime recTime) async {
@@ -494,7 +493,7 @@ class ApiProviderAgent extends MqttAgent {
     try{
       protobuf.GeoRoutedMsg decodedMessage = protobuf.GeoRoutedMsg.fromBuffer(recMess.payload.message);
       DateTime msgTime = Utils.timeStampToDateTime(decodedMessage.time);
-      processingFunction(connectionUrl, message.topic, decodedMessage.msgBytes, recTime, msgTime, "ETX");
+      processingFunction(connectionUrl, message.topic, decodedMessage.msgBytes, recTime, msgTime, agentName);
     }catch(e){
       loggingService.showError("Failed to decode GeoRelevance Message: $e ${ASNService.bytesToHex(recMess.payload.message)}");
     }
@@ -506,12 +505,12 @@ class ApiProviderAgent extends MqttAgent {
     
     //Convert the Hexadecimal contents of the message into bytes
     List<int> payloadBytes = ASNService.hexToBytes(recMessage.payload.message.toString());
-    processingFunction(connectionUrl, message.topic, payloadBytes, recTime, null, "ETX");
+    processingFunction(connectionUrl, message.topic, payloadBytes, recTime, null, agentName);
     
   }
 
   void onUperAsnMessage(MqttReceivedMessage<MqttMessage?> message, DateTime recTime) async {
     final recMess = message.payload as MqttPublishMessage;
-    processingFunction(connectionUrl, message.topic, recMess.payload.message, recTime, null, "ETX");
+    processingFunction(connectionUrl, message.topic, recMess.payload.message, recTime, null, agentName);
   }
 }
