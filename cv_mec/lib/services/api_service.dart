@@ -383,6 +383,8 @@ class ApiService extends GetxController {
 
       var response = await _client.get(Uri.parse(uri), headers: headers);
 
+      loggingService.addToAppLog("Providers ${response.statusCode} ${response.body.toString()}");
+
       if (response.statusCode == 200) {
         List<dynamic> jsonList = jsonDecode(response.body.toString());
         return jsonList
@@ -559,7 +561,6 @@ class ApiService extends GetxController {
       final Map<String, String> headers = {"Content-Type": "application/json", "Authorization": "Bearer $token"};
 
       var response = await _client.get(Uri.parse(uri), headers: headers);
-      print("Credentials Raw Response for provider $aclPath: ${response.body.toString()}");
 
       if (response.statusCode == 200) {
         Map<String, dynamic> json = jsonDecode(response.body.toString());
@@ -596,7 +597,7 @@ class ApiService extends GetxController {
       final Map<String, String> headers = {"Content-Type": "application/json", "Authorization": "Bearer $token"};
 
       var response = await _client.get(Uri.parse(uri), headers: headers);
-      print("Credentials Raw Response for provider $providerKey: ${response.body.toString()}");
+  
 
       if (response.statusCode == 200) {
         Map<String, dynamic> json = jsonDecode(response.body.toString());

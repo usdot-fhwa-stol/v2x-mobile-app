@@ -33,6 +33,7 @@ class ApiProviderAgent extends MqttAgent {
   GeoHasher geohasher = GeoHasher();
 
   String currentGeohash = "";
+  String previousGeohash = "";
   
   // Master List from API of what topics to subscribe to.
   MessageTopics? messageTopics;
@@ -61,6 +62,7 @@ class ApiProviderAgent extends MqttAgent {
     List<AclRule>? rules = await apiService.getProviderAclRulesByPath(providerInfo.aclRulesPath);
     if(rules != null && rules.isNotEmpty){
       aclRules = rules.first;
+
       subscribeTemplateTopics = getTemplateMessageTopics(messageTopics!.subscribe);
       publishTemplateTopics = getTemplateMessageTopics(messageTopics!.publish);
       nonGeohashTopics = getNonGeohashTopics(subscribeTemplateTopics);
@@ -80,6 +82,7 @@ class ApiProviderAgent extends MqttAgent {
           Credentials? downloadedCredentials = await apiService.getProviderCredentialsByPath(path);
           if(downloadedCredentials != null){
             connectionCredentials = UsernameConnectionCredentials(downloadedCredentials.mqtt.username, downloadedCredentials.mqtt.password);
+            
           }else{
             loggingService.logError("Failed to download credentials for provider: ${providerInfo.key}");
             return 3;
@@ -146,7 +149,7 @@ class ApiProviderAgent extends MqttAgent {
     if(isConnected()){
       String currentPositionGeohash = getGeohashForCurrentPosition();
       AclRule? rule = aclRules;
-      if(currentGeohash != currentPositionGeohash && rule != null){ // Update subscriptions if geohash has changed
+      if(previousGeohash != currentPositionGeohash && rule != null){ // Update subscriptions if geohash has changed
         
 
         int neighborDistance = rule.geohash.subscribeGridRadius;
@@ -171,6 +174,7 @@ class ApiProviderAgent extends MqttAgent {
           }
         }
       }
+      previousGeohash = currentPositionGeohash;
     }
 
     return 0;

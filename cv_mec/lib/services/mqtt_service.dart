@@ -152,9 +152,9 @@ class MqttService extends GetxService {
 
   bool matchTopic(String topic, String matchTopic) {
     
-    // if(topic.contains('TIM')){
-    //   // print("FROG Matching topic: $topic with pattern: $matchTopic");
-    // }
+    if(matchTopic.contains('TIM')){
+      print("FROG Matching topic: $topic with pattern: $matchTopic");
+    }
 
     List<String> topicParts = topic.split('/');
     List<String> matchTopicParts = matchTopic.split('/');
@@ -252,6 +252,7 @@ class MqttService extends GetxService {
         }
       }
 
+      print("FROG Subscribing to topic: $topicName with callback: $callback");
       client!.subscribe(topicName, MqttQos.atMostOnce);
       subscriberList[topicName] = callback;
     } else {

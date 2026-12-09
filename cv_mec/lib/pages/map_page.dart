@@ -901,7 +901,6 @@ class MapState extends State<MapPage> with RouteAware {
   }
 
   void processIncomingMessage(String? broker, String topic, List<int> bytes, DateTime recTime, DateTime? sendTime, String source) async {
-    
     // if the decode isolate is ready, use it to decode the message asynchronously
     if (decodeIsolateReady) {
       mqttDecodeIsolate.decodeMessage(
@@ -1292,20 +1291,11 @@ class MapState extends State<MapPage> with RouteAware {
     addToReceiveLog(broker, topic, "SPAT", recTime, sendTime, spatGenTime, hex, source, validity);
   }
 
-  // void printLongString(String str) {
-  //   const int chunkSize = 800;
-  //   for (int i = 0; i < str.length; i += chunkSize) {
-  //     print(str.substring(i, i + chunkSize > str.length ? str.length : i + chunkSize));
-  //   }
-  // }
-
   void processNewMap(String? broker,String topic, String hex, DateTime recTime, DateTime? sendTime, String source,
       ValidateStatus validity, MapData map) {
 
     bool latencyLoggingEnabled = settingsController.latencyLoggingEnabled;
-    // printLongString(hex);
     
-
     List<IntersectionReferenceID> newMapIds = [];
     if (latencyLoggingEnabled && map.intersections != null) {
       for (IntersectionGeometry geo in map.intersections!.intersectionGeometryList) {
