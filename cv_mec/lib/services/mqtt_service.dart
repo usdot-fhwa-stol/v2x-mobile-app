@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io';
 import 'package:cv_mec/controllers/settings_controller.dart';
 import 'dart:typed_data';
-import 'package:cv_mec/models/etx/registration.dart';
+import 'package:cv_mec/models/mqtt/certificate_connection_credentials.dart';
+import 'package:cv_mec/models/mqtt/connection_credentials.dart';
+import 'package:cv_mec/models/mqtt/username_connection_credentials.dart';
 import 'package:cv_mec/services/logging_service.dart';
 import 'package:cv_mec/services/timing.dart';
 import 'package:mqtt_client/mqtt_client.dart';
@@ -24,8 +26,8 @@ class MqttService extends GetxService {
   static const String etxTag = "ETX";
   static const String pc5Tag = "PC5";
 
-  late String deviceId;
-  late String clientId = '';
+  String deviceId = '';
+  String clientId = '';
   String sessionId = '';
 
   /// Connects to the specified MQTT broker using the provided connection URL and optional registration information.
@@ -38,7 +40,7 @@ class MqttService extends GetxService {
   /// - `0`: Connected successfully.
   /// - `1`: Failed to configure the connection to the MQTT broker. This is likely do to invalid certificates, or bad connection parameters
   /// - `2`: Failed to connect to the MQTT broker after configuration. This means the connection parameters are valid, but the broker could not be reached or refused the connection.
-  Future<int> connect(String connectionURL, Registration? registration) async {
+  Future<int> connect(String connectionURL, ConnectionCredentials? credentials) async {
     // A new connection has a clean session, so start with no handlers: setupSubscribers() adds the
     // current topics after connecting, and patterns kept from an earlier connection would otherwise
     // match the same messages a second time (e.g. ETX's default topics after a failed ACL request).
@@ -50,12 +52,12 @@ class MqttService extends GetxService {
     pongCount=0;
     try {
       
-      if (registration != null) {
-        clientId = registration.deviceID;
+      if (credentials != null && credentials.deviceId != null) {
+        clientId = credentials.deviceId!;
       }
       final uri = Uri.tryParse(connectionURL);
-      if (uri == null || uri.scheme != 'mqtt') {
-        throw const FormatException('Invalid MQTT URL');
+      if (uri == null) {
+        throw FormatException('Invalid MQTT URL: $uri');
       }
       final host = uri.host;
       final port = uri.hasPort ? uri.port : 1883; // Default MQTT port
@@ -75,17 +77,26 @@ class MqttService extends GetxService {
       client!.disconnectOnNoResponsePeriod = 5;
       client!.autoReconnect = false;
 
-      if (registration != null) {
-        final context = SecurityContext.defaultContext;
-        context.setClientAuthoritiesBytes(Uint8List.fromList(utf8.encode(registration.certificates.ca)));
-        context.setTrustedCertificatesBytes(Uint8List.fromList(utf8.encode(registration.certificates.ca)));
-        context.useCertificateChainBytes(Uint8List.fromList(utf8.encode(registration.certificates.cert)));
-        context.usePrivateKeyBytes(Uint8List.fromList(utf8.encode(registration.certificates.key)));
-        client!.secure = true;
-        client!.securityContext = context;
+      if (credentials != null && credentials is CertificateConnectionCredentials) {
+          final certCredentials = credentials as CertificateConnectionCredentials;
+          final context = SecurityContext.defaultContext;
+          context.setClientAuthoritiesBytes(Uint8List.fromList(utf8.encode(certCredentials.certificateAuthority ?? '')));
+          context.setTrustedCertificatesBytes(Uint8List.fromList(utf8.encode(certCredentials.certificateAuthority ?? '')));
+          context.useCertificateChainBytes(Uint8List.fromList(utf8.encode(certCredentials.certificate)));
+          context.usePrivateKeyBytes(Uint8List.fromList(utf8.encode(certCredentials.privateKey)));
+          client!.secure = true;
+          client!.securityContext = context;
+          loggingService.logDebug("MQTT Service::Configured certificate-based authentication for client: $clientId");
       }
 
-      final connMess = MqttConnectMessage().withClientIdentifier(clientId).startClean();
+      final connMess = MqttConnectMessage();
+
+      if(credentials != null && credentials is UsernameConnectionCredentials){
+        final userCredentials = credentials as UsernameConnectionCredentials;
+        connMess.withClientIdentifier(clientId).authenticateAs(userCredentials.username, userCredentials.password).startClean();
+      }else{
+        connMess.withClientIdentifier(clientId).startClean();
+      }
       client!.connectionMessage = connMess;
 
       client!.pongCallback = pong;
@@ -150,12 +161,12 @@ class MqttService extends GetxService {
     List<String> topicParts = topic.split('/');
     List<String> matchTopicParts = matchTopic.split('/');
 
-    if (topicParts.length != matchTopicParts.length) {
-      return false;
-    }
-
     for (int i = 0; i < topicParts.length; i++) {
-      if (topicParts[i] != matchTopicParts[i] && matchTopicParts[i] != '+' && matchTopicParts[i] != "#") {
+      if(matchTopicParts[i] == '#'){
+        return true;
+      }
+
+      if (topicParts[i] != matchTopicParts[i] && matchTopicParts[i] != '+') {
         return false;
       }
     }

@@ -64,6 +64,7 @@ void main() async {
   Get.put(ItisDecodingService());
   Get.put(IssScms());
   loggingService.initialize();
+  await settingsController.fetchProviders();
   
   runApp(
     Platform.isAndroid || Platform.isIOS

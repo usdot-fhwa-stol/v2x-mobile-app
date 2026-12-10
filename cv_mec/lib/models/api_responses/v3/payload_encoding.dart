@@ -1,0 +1,4 @@
+enum PayloadEncoding {
+  BINARY,
+  HEX
+}

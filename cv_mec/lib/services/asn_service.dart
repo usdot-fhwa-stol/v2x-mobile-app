@@ -196,7 +196,6 @@ class ASNService extends GetxController {
     C.BasicSafetyMessage cBsm = messageFrame.value.choice.BasicSafetyMessage;
 
     BasicSafetyMessage bsm = BasicSafetyMessage.fromC(cBsm);
-
     return bsm;
   }
 
