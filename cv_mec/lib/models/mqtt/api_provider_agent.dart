@@ -62,6 +62,7 @@ class ApiProviderAgent extends MqttAgent {
     List<AclRule>? rules = await apiService.getProviderAclRulesByPath(providerInfo.aclRulesPath);
     if(rules != null && rules.isNotEmpty){
       aclRules = rules.first;
+      loggingService.logInfo("Subscriber Topics for provider ${providerInfo.key}: ${messageTopics!.subscribe.map((e) => e.topic).toList()}");
       subscribeTemplateTopics = getTemplateMessageTopics(messageTopics!.subscribe);
       publishTemplateTopics = getTemplateMessageTopics(messageTopics!.publish);
       nonGeohashTopics = getNonGeohashTopics(subscribeTemplateTopics);
@@ -81,7 +82,6 @@ class ApiProviderAgent extends MqttAgent {
           Credentials? downloadedCredentials = await apiService.getProviderCredentialsByPath(path);
           if(downloadedCredentials != null){
             connectionCredentials = UsernameConnectionCredentials(downloadedCredentials.mqtt.username, downloadedCredentials.mqtt.password);
-            
           }else{
             loggingService.logError("Failed to download credentials for provider: ${providerInfo.key}");
             return 3;
