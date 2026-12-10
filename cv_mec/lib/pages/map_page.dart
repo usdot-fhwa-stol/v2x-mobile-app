@@ -901,8 +901,9 @@ class MapState extends State<MapPage> with RouteAware {
   }
 
   void processIncomingMessage(String? broker, String topic, List<int> bytes, DateTime recTime, DateTime? sendTime, String source) async {
+    
     // if the decode isolate is ready, use it to decode the message asynchronously
-    if (decodeIsolateReady) {
+    if (decodeIsolateReady && !Platform.isLinux) {
       mqttDecodeIsolate.decodeMessage(
         broker: broker,
         topic: topic,
@@ -1327,6 +1328,7 @@ class MapState extends State<MapPage> with RouteAware {
         ? null
         : timManager.storedTims[ASNService.bytesToHex(tim.packetID!.uniqueMSGID)];
     timManager.addOrUpdate(tim, hex);
+
     invalidatePolygonLayer();
     if (latencyLoggingEnabled) {
       if (storedTim != null) {
