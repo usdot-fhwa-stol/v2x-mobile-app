@@ -8,6 +8,9 @@ class TopicConfig {
   final String topic;
   final PayloadFormat payloadFormat;
   final PayloadEncoding payloadEncoding;
+  final int qos;
+  final bool retain;
+  final int? messageExpirySeconds;
 
   TopicConfig({
     required this.messageType,
@@ -15,6 +18,9 @@ class TopicConfig {
     required this.topic,
     required this.payloadFormat,
     required this.payloadEncoding,
+    this.qos = 0,
+    this.retain = false,
+    this.messageExpirySeconds,
   });
 
   factory TopicConfig.fromJson(Map<String, dynamic> json) {
@@ -39,6 +45,9 @@ class TopicConfig {
       topic: json['topic'] as String? ?? '',
       payloadFormat: payloadFormat,
       payloadEncoding: payloadEncoding,
+      qos: (json['qos'] as num?)?.toInt() ?? 0,
+      retain: json['retain'] as bool? ?? false,
+      messageExpirySeconds: (json['messageExpirySeconds'] as num?)?.toInt(),
     );
   }
 
@@ -49,6 +58,9 @@ class TopicConfig {
       'topic': topic,
       'payloadFormat': payloadFormat.toString().split('.').last,
       'payloadEncoding': payloadEncoding.toString().split('.').last,
+      'qos': qos,
+      'retain': retain,
+      if (messageExpirySeconds != null) 'messageExpirySeconds': messageExpirySeconds,
     };
   }
 }

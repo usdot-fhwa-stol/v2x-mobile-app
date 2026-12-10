@@ -1,5 +1,6 @@
 import 'mqtt_auth_type.dart';
 import 'connection_source.dart';
+import 'mqtt_version.dart';
 
 class MqttConfig {
   final ConnectionSource connectionSource;
@@ -8,6 +9,7 @@ class MqttConfig {
   final int port;
   final bool tls;
   final MQTTAuthType authType;
+  final MqttVersion version;
 
   MqttConfig({
     required this.connectionSource,
@@ -16,6 +18,7 @@ class MqttConfig {
     required this.port,
     required this.tls,
     required this.authType,
+    this.version = MqttVersion.V3_1_1,
   });
 
   factory MqttConfig.fromJson(Map<String, dynamic> json) {
@@ -31,6 +34,12 @@ class MqttConfig {
       orElse: () => ConnectionSource.STATIC,
     );
 
+    final versionString = json['version'] as String? ?? 'V3_1_1';
+    final version = MqttVersion.values.firstWhere(
+      (e) => e.toString().split('.').last == versionString,
+      orElse: () => MqttVersion.V3_1_1,
+    );
+
     return MqttConfig(
       connectionSource: connectionSource,
       host: json['host'] as String? ?? '',
@@ -38,6 +47,7 @@ class MqttConfig {
       port: json['port'] as int? ?? 1883,
       tls: json['tls'] as bool? ?? false,
       authType: authType,
+      version: version,
     );
   }
 
@@ -49,6 +59,7 @@ class MqttConfig {
       'port': port,
       'tls': tls,
       'authType': authType.toString().split('.').last,
+      'version': version.toString().split('.').last,
     };
   }
 }

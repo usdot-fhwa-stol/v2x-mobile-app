@@ -226,6 +226,9 @@ class ApiProviderAgent extends MqttAgent {
           topic: topic.topic.replaceAll(geohashSymbol, geohashSubstitution),
           payloadFormat: topic.payloadFormat,
           payloadEncoding: topic.payloadEncoding,
+          qos: topic.qos,
+          retain: topic.retain,
+          messageExpirySeconds: topic.messageExpirySeconds,
         ));
       }
     }
@@ -255,55 +258,14 @@ class ApiProviderAgent extends MqttAgent {
           topic: t,
           payloadFormat: topic.payloadFormat,
           payloadEncoding: topic.payloadEncoding,
+          qos: topic.qos,
+          retain: topic.retain,
+          messageExpirySeconds: topic.messageExpirySeconds,
         ));
       }
     }
     return topics;
   }
-
-  // List<MessageTopic> getSubscribeTemplateTopics(){
-  //   List<MessageTopic> topics = [];
-
-  //   MessageTopics? mt = this.messageTopics;
-  //   if(mt != null){
-  //     for(MessageTopic topic in mt.subscribe){
-  //       List<String> expandedTopics = extractTopicList(topic.topic);
-  //       for(String t in expandedTopics){
-  //         topics.add(MessageTopic(
-  //           messageType: topic.messageType,
-  //           messageId: topic.messageId,
-  //           topic: t,
-  //           payloadFormat: topic.payloadFormat,
-  //           payloadEncoding: topic.payloadEncoding,
-  //         ));
-  //       }
-  //     }
-  //   }
-
-  //   return topics;
-  // }
-
-  // List<String> getPublishTemplateTopics(){
-  //   List<MessageTopic> topics = [];
-
-  //   MessageTopics? mt = this.messageTopics;
-  //   if(mt != null){
-  //     for(MessageTopic topic in mt.publish){
-  //       List<String> expandedTopics = extractTopicList(topic.topic);
-  //       for(String t in expandedTopics){
-  //         topics.add(MessageTopic(
-  //           messageType: topic.messageType,
-  //           messageId: topic.messageId,
-  //           topic: t,
-  //           payloadFormat: topic.payloadFormat,
-  //           payloadEncoding: topic.payloadEncoding,
-  //         ));
-  //       }
-  //     }
-  //   }
-
-  //   return topics;
-  // }
 
   List<String> extractTopicList(String topicString){
     Set<String> subscribeTopics = {};
