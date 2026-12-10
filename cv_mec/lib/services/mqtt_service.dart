@@ -41,6 +41,10 @@ class MqttService extends GetxService {
   /// - `1`: Failed to configure the connection to the MQTT broker. This is likely do to invalid certificates, or bad connection parameters
   /// - `2`: Failed to connect to the MQTT broker after configuration. This means the connection parameters are valid, but the broker could not be reached or refused the connection.
   Future<int> connect(String connectionURL, ConnectionCredentials? credentials) async {
+    // A new connection has a clean session, so start with no handlers: setupSubscribers() adds the
+    // current topics after connecting, and patterns kept from an earlier connection would otherwise
+    // match the same messages a second time (e.g. ETX's default topics after a failed ACL request).
+    subscriberList.clear();
     deviceId = settingsController.deviceID.value;
     clientId = 'v2x-mobile-app-$deviceId';
     sessionId = 'v2x-mobile-app-session-${const Uuid().v4().substring(0, 16)}';
@@ -129,10 +133,13 @@ class MqttService extends GetxService {
         DateTime recTime = timingService.getTime();
         if(receivedMessages != null){
             for (MqttReceivedMessage<MqttMessage?> message in receivedMessages) {
-              for (String key in subscriberList.keys) {
-                if (matchTopic(message.topic, key)) {
-                  subscriberList[key]!(message, recTime);
-                }
+              // Call each handler once per message, even when several subscribed patterns match its topic
+              final handlers = subscriberList.entries
+                  .where((entry) => matchTopic(message.topic, entry.key))
+                  .map((entry) => entry.value)
+                  .toSet();
+              for (final handler in handlers) {
+                handler(message, recTime);
               }
             }
         }else{
