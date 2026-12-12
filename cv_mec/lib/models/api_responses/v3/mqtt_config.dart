@@ -21,6 +21,10 @@ class MqttConfig {
     this.version = MqttVersion.V3_1_1,
   });
 
+  /// Whether the broker connection must be encrypted. Either setting is enough, so that a
+  /// provider whose protocol and tls flag disagree is never connected in plaintext.
+  bool get requiresTls => tls || protocol.toLowerCase() == 'ssl';
+
   factory MqttConfig.fromJson(Map<String, dynamic> json) {
     final authTypeString = json['authType'] as String? ?? 'USERNAME_PASSWORD';
     final authType = MQTTAuthType.values.firstWhere(
