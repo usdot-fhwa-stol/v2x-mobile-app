@@ -35,12 +35,13 @@ class MqttService extends GetxService {
   /// Parameters:
   /// - `connectionURL`: The URL of the MQTT broker to connect to.
   /// - `registration`: Optional registration information containing device ID and certificates.
+  /// - `useTls`: Encrypts the connection and verifies the broker against the system trust store. Certificate credentials always use TLS, with their own certificate authority.
   ///
   /// Returns:
   /// - `0`: Connected successfully.
   /// - `1`: Failed to configure the connection to the MQTT broker. This is likely do to invalid certificates, or bad connection parameters
   /// - `2`: Failed to connect to the MQTT broker after configuration. This means the connection parameters are valid, but the broker could not be reached or refused the connection.
-  Future<int> connect(String connectionURL, ConnectionCredentials? credentials) async {
+  Future<int> connect(String connectionURL, ConnectionCredentials? credentials, {bool useTls = false}) async {
     // A new connection has a clean session, so start with no handlers: setupSubscribers() adds the
     // current topics after connecting, and patterns kept from an earlier connection would otherwise
     // match the same messages a second time (e.g. ETX's default topics after a failed ACL request).
@@ -87,6 +88,11 @@ class MqttService extends GetxService {
           client!.secure = true;
           client!.securityContext = context;
           loggingService.logDebug("MQTT Service::Configured certificate-based authentication for client: $clientId");
+      } else if (useTls) {
+          client!.secure = true;
+          // Not SecurityContext.defaultContext: the branch above adds the ETX CA and client certificate to it
+          client!.securityContext = SecurityContext(withTrustedRoots: true);
+          loggingService.logDebug("MQTT Service::Configured TLS for client: $clientId");
       }
 
       final connMess = MqttConnectMessage();
@@ -115,6 +121,9 @@ class MqttService extends GetxService {
     } on SocketException catch (e) {
       // Raised by the socket layer
       loggingService.logError('MQTT Service::Connection failed with socket exception - $e, Device ID: $deviceId, Client ID: $clientId, Session ID: $sessionId');
+    } on TlsException catch (e) {
+      // Raised when the TLS handshake fails, e.g. the broker's certificate is expired, untrusted or for another host
+      loggingService.logError('MQTT Service::Connection failed with TLS exception - $e, Device ID: $deviceId, Client ID: $clientId, Session ID: $sessionId');
     }
 
     /// Check we are connected
