@@ -5,6 +5,7 @@ import 'package:cv_mec/models/api_responses/mqtt_permission.dart';
 import 'package:cv_mec/models/etx/full_registration.dart';
 import 'package:cv_mec/models/etx/registration.dart';
 import 'package:cv_mec/models/etx/registration_retrieval_exception.dart';
+import 'package:cv_mec/models/mqtt/certificate_connection_credentials.dart';
 import 'package:cv_mec/models/mqtt/mqtt_agent.dart';
 import 'package:cv_mec/models/msg_types.dart';
 import 'package:cv_mec/models/utils.dart';
@@ -113,7 +114,14 @@ class EtxMqttAgent extends MqttAgent{
     }
     loggingService.addToAppLog("Acquired connection URL for Client ID: ${fullRegistration!.deviceID}. Connection URL: $connectionUrl");
 
-    int result = await mqttService.connect(connectionUrl!, registration);
+    CertificateConnectionCredentials certCredentials = CertificateConnectionCredentials.withDeviceId(
+      fullRegistration!.deviceID,
+      fullRegistration!.certificates.cert,
+      fullRegistration!.certificates.key,
+      fullRegistration!.certificates.ca,
+    );
+
+    int result = await mqttService.connect(connectionUrl!, certCredentials);
     if (result != 0) {
       return 3;
     }
@@ -131,7 +139,7 @@ class EtxMqttAgent extends MqttAgent{
   Future<int> setupSubscribers() async{
 
     aclRules = await apiService.getAclRules();
-
+    
     if(aclRules == null){
       loggingService.showWarning("Unable to retrieve ACL Rules from Partner API. Using Default topic names");
       mqttService.subscribe("vzimp/1/Private/+/+/+/j2735/+/+", onRawAsnMessage); //MAP / TIM
@@ -141,11 +149,18 @@ class EtxMqttAgent extends MqttAgent{
       return 1;
     }else{
       List<String> topics = getSubscriptions(aclRules!);
+      loggingService.logInfo("Number of extracted topics from ACL Rules: ${topics.length} Subscription limit: ${aclRules!.subscribeLimit}");
+      int subscriptionCount = 0;
       for(String topic in topics){
-        if(topic.contains("j2735_gr")){
-          mqttService.subscribe(topic, onGeoRelevanceMessage);
+        if(subscriptionCount < aclRules!.subscribeLimit){
+          subscriptionCount++;
+          if(topic.contains("j2735_gr")){
+            mqttService.subscribe(topic, onGeoRelevanceMessage);
+          }else{
+            mqttService.subscribe(topic, onRawAsnMessage);
+          }
         }else{
-          mqttService.subscribe(topic, onRawAsnMessage);
+          loggingService.showWarning("Subscription limit of ${aclRules!.subscribeLimit} reached. Skipping subscription to topic: $topic");
         }
       }
       mqttService.subscribe("vzimp/1/ClientInfo", onClientInfo);

@@ -1,0 +1,4 @@
+enum MQTTAuthType{
+  USERNAME_PASSWORD,
+  CLIENT_CERT
+}
