@@ -333,7 +333,7 @@ class MqttService extends GetxService {
       );
     } else {
       loggingService.logError(
-        'MQTT Service::ERROR MQTT 5 client connection failed - disconnecting, status is ${client5!.connectionStatus}, Device ID: $deviceId, Client ID: $clientId, Session ID: $sessionId',
+        'MQTT Service::ERROR MQTT 5 client connection failed - disconnecting, status is ${client5!.connectionStatus}, reasonString: ${client5!.connectionStatus?.reasonString}, Device ID: $deviceId, Client ID: $clientId, Session ID: $sessionId',
       );
       client5!.disconnect();
       return 2;
@@ -420,8 +420,9 @@ class MqttService extends GetxService {
           );
           break;
         case mqtt5.MqttDisconnectionOrigin.brokerSolicited:
+          final disconnectMsg = status?.disconnectMessage;
           loggingService.logWarning(
-            'MQTT Service::Broker initiated disconnection (reason: ${status?.reasonCode}, ${status?.reasonString}). Device ID: $deviceId, Client ID: $clientId, Session ID: $sessionId',
+            'MQTT Service::Broker initiated disconnection (reason: ${disconnectMsg?.reasonCode}, reasonString: ${disconnectMsg?.reasonString}). Device ID: $deviceId, Client ID: $clientId, Session ID: $sessionId',
           );
           break;
         case mqtt5.MqttDisconnectionOrigin.unsolicited:

@@ -28,12 +28,16 @@ class FakeSettingsController extends GetxController implements SettingsControlle
 }
 
 class FakeLoggingService extends GetxService implements LoggingService {
+  final List<String> warnings = [];
+
   @override
   void logInfo(String message) {}
   @override
   void logDebug(String message) {}
   @override
-  void logWarning(String message) {}
+  void logWarning(String message) {
+    warnings.add(message);
+  }
   @override
   void logError(String message) {}
 
@@ -196,6 +200,55 @@ void main() {
         expect(service.client5!.onBadCertificate, isNull);
       });
     }
+
+    test('logs broker disconnect reason code and reason string for MQTT 5', () async {
+      final disconnectServer = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(disconnectServer.close);
+
+      disconnectServer.listen((socket) {
+        socket.listen((data) {
+          if (data.first == mqttConnect) {
+            socket.add([0x20, 0x03, 0x00, 0x00, 0x00]); // MQTT 5 CONNACK success
+            // Send MQTT 5 DISCONNECT with reason code 0x8E (sessionTakenOver) + Reason String property (0x1F)
+            const reasonText = 'duplicate client id';
+            final reasonBytes = reasonText.codeUnits;
+            final props = [0x1F, 0x00, reasonBytes.length, ...reasonBytes];
+            final packet = [0xE0, 1 + 1 + props.length, 0x8E, props.length, ...props];
+            Future<void>.delayed(const Duration(milliseconds: 50), () {
+              socket.add(packet);
+              socket.close();
+            });
+          }
+        }, onError: (_) {});
+      });
+
+      final logger = Get.find<LoggingService>() as FakeLoggingService;
+      final service = MqttService();
+      final result = await service.connect(
+        'tcp://127.0.0.1:${disconnectServer.port}',
+        null,
+        version: MqttVersion.V5,
+      );
+      expect(result, 0);
+
+      // Wait briefly for the broker-initiated DISCONNECT packet to be processed
+      final deadline = DateTime.now().add(const Duration(seconds: 2));
+      while (service.isConnected && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+
+      expect(service.isConnected, isFalse);
+      expect(
+        logger.warnings.any(
+          (msg) =>
+              msg.contains('Broker initiated disconnection') &&
+              msg.contains('sessionTakenOver') &&
+              msg.contains('duplicate client id'),
+        ),
+        isTrue,
+        reason: 'Warnings logged: ${logger.warnings}',
+      );
+    });
   });
 
   group('ApiProviderAgent.connect', () {
