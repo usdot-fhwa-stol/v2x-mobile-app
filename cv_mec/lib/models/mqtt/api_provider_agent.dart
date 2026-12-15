@@ -102,9 +102,14 @@ class ApiProviderAgent extends MqttAgent {
 
     switch (providerInfo.mqtt.connectionSource){
       case ConnectionSource.STATIC:
+        if (providerInfo.mqtt.protocol.toLowerCase() == 'wss') {
+          // MqttService only opens raw TCP or TLS sockets, so fail instead of connecting without encryption
+          loggingService.logError("Secure websocket (wss) connections are not supported. Provider: ${providerInfo.key}");
+          return 4;
+        }
         final protocol = providerInfo.mqtt.protocol.isNotEmpty
             ? providerInfo.mqtt.protocol
-            : (providerInfo.mqtt.tls ? 'ssl' : 'tcp');
+            : (providerInfo.mqtt.requiresTls ? 'ssl' : 'tcp');
         connectionUrl = "$protocol://${providerInfo.mqtt.host}:${providerInfo.mqtt.port}";
         break;
 
@@ -118,7 +123,7 @@ class ApiProviderAgent extends MqttAgent {
       return mqttService.connect(
         connectionUrl!,
         connectionCredentials,
-        useTls: providerInfo.mqtt.tls,
+        useTls: providerInfo.mqtt.requiresTls,
         version: providerInfo.mqtt.version,
       );
     }else{

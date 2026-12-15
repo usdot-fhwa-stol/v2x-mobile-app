@@ -53,8 +53,8 @@ class MqttService extends GetxService {
   /// Parameters:
   /// - `connectionURL`: The URL of the MQTT broker to connect to.
   /// - `credentials`: Optional connection credentials (username/password or client certificates).
-  /// - `useTls`: Optional explicit flag to enable or disable TLS. When omitted, TLS is inferred from
-  ///   the URL scheme (`ssl`, `tls`, `mqtts`, `wss`). Certificate-based credentials always enable TLS.
+  /// - `useTls`: Encrypts the connection and verifies the broker against the system trust store.
+  ///   TLS is also enabled for `ssl`/`tls`/`mqtts`/`wss` URL schemes and certificate-based credentials.
   /// - `version`: MQTT protocol version to use (`MqttVersion.V3_1_1` or `MqttVersion.V5`).
   ///
   /// Returns:
@@ -64,7 +64,7 @@ class MqttService extends GetxService {
   Future<int> connect(
     String connectionURL,
     ConnectionCredentials? credentials, {
-    bool? useTls,
+    bool useTls = false,
     MqttVersion version = MqttVersion.V3_1_1,
   }) async {
     // A new connection has a clean session, so start with no handlers: setupSubscribers() adds the
@@ -98,7 +98,7 @@ class MqttService extends GetxService {
       }
       final scheme = uri.scheme.toLowerCase();
       final schemeRequiresTls = scheme == 'ssl' || scheme == 'tls' || scheme == 'mqtts' || scheme == 'wss';
-      enableTls = (useTls ?? schemeRequiresTls) || credentials is CertificateConnectionCredentials;
+      enableTls = useTls || schemeRequiresTls || credentials is CertificateConnectionCredentials;
       host = uri.host;
       port = uri.hasPort ? uri.port : (enableTls ? 8883 : 1883); // Default MQTT / MQTTS port
 
