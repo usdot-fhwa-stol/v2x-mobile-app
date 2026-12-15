@@ -207,18 +207,18 @@ class ApiProviderAgent extends MqttAgent {
       String geohashSubstitution = getGeohashInTopicFormat(currentGeohash);
       String topicName = topic.topic.replaceAll(geohashSymbol, geohashSubstitution);
 
-      Uint8Buffer? content = encodeMessage(message, topic, sendTime);
-      if(content != null){
-        mqttService.publishBytes(
-          content,
-          topicName,
-          qos: topic.qos,
-          retain: topic.retain,
-          messageExpirySeconds: topic.messageExpirySeconds,
-        );
+      if(messageType == topic.messageType){
+        Uint8Buffer? content = encodeMessage(message, topic, sendTime);
+        if(content != null){
+          mqttService.publishBytes(
+            content,
+            topicName,
+            qos: topic.qos,
+            retain: topic.retain,
+            messageExpirySeconds: topic.messageExpirySeconds,
+          );
+        }
       }
-
-
     }
 
     return publishTemplateTopics.isNotEmpty ? publishTemplateTopics.first.topic : "";
