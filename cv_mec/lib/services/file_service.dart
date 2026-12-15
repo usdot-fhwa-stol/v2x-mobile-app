@@ -16,31 +16,40 @@ class FileService extends GetxService {
     return await file.exists();
   }
 
-  @Deprecated("Use checkIfFileExists instead")
-  Future<bool> checkIfRegistrationExists() async {
-    String registrationPath = await _getFilePath(registrationFileName, ArchiveDirectory.DOWNLOADS);
+  String _registrationFileName(String? providerKey) {
+    if (providerKey == null || providerKey.isEmpty) {
+      return registrationFileName;
+    }
+    return "registration_$providerKey.json";
+  }
+
+  Future<bool> checkIfRegistrationExists({String? providerKey}) async {
+    String registrationPath = await _getFilePath(_registrationFileName(providerKey), ArchiveDirectory.DOWNLOADS);
     final file = File(registrationPath);
     return await file.exists();
   }
 
-  Future<void> saveRegistration(Registration registration) async {
-    registrationFile = await getFileForWriting(registrationFileName);
-    await registrationFile.writeAsString(jsonEncode(registration.toJson()));
+  Future<void> saveRegistration(Registration registration, {String? providerKey}) async {
+    final file = await getFileForWriting(_registrationFileName(providerKey));
+    if (providerKey == null || providerKey.isEmpty) {
+      registrationFile = file;
+    }
+    await file.writeAsString(jsonEncode(registration.toJson()));
   }
 
-  Future<bool> deleteRegistration() async {
-    String registrationPath = await _getFilePath(registrationFileName, ArchiveDirectory.DOWNLOADS);
+  Future<bool> deleteRegistration({String? providerKey}) async {
+    String registrationPath = await _getFilePath(_registrationFileName(providerKey), ArchiveDirectory.DOWNLOADS);
 
-    if (await checkIfRegistrationExists()) {
+    if (await checkIfRegistrationExists(providerKey: providerKey)) {
       File file = File(registrationPath);
-      file.delete();
+      await file.delete();
       return true;
     }
     return false;
   }
 
-  Future<Registration> getRegistration() async {
-    String path = await _getFilePath(registrationFileName, ArchiveDirectory.DOWNLOADS);
+  Future<Registration> getRegistration({String? providerKey}) async {
+    String path = await _getFilePath(_registrationFileName(providerKey), ArchiveDirectory.DOWNLOADS);
     File file = File(path);
     String jsonData = await file.readAsString();
     Registration registration = Registration.fromJson(jsonDecode(jsonData));
