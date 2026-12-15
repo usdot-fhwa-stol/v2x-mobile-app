@@ -5,7 +5,7 @@ import 'package:cv_mec/services/logging_service.dart';
 import 'package:cv_mec/services/mqtt_service.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
-import 'package:mqtt_client/mqtt_client.dart';
+import 'package:typed_data/typed_data.dart';
 
 class MqttAgent{
   
@@ -17,6 +17,7 @@ class MqttAgent{
   Function(String?, String, List<int>, DateTime, DateTime?, String) processingFunction;
   int reconnectAttempts = 0;
   bool isReconnecting = false;
+  bool _cancelReconnect = false;
   
   
 
@@ -40,24 +41,36 @@ class MqttAgent{
     throw UnimplementedError('sendMessage method not implemented for mqtt agent $agentName');
   }
 
+  void stopReconnecting() {
+    _cancelReconnect = true;
+    isReconnecting = false;
+  }
+
   Future<void> reconnect() async {
-    
-    if(!isReconnecting){
+    if (!isReconnecting && !_cancelReconnect) {
       isReconnecting = true;
       loggingService.addToAppLog("MQTT Agent $agentName disconnected. Attempting to reconnect...");
-      while(!isConnected()){
+      while (!isConnected() && !_cancelReconnect) {
         loggingService.addToAppLog("Attempting to Reconnect MQTT Agent $agentName. Attempt number ${reconnectAttempts + 1}");
         await connect();
+        if (_cancelReconnect) {
+          break;
+        }
         reconnectAttempts++;
-        
-        if(!isConnected()){
+
+        if (!isConnected()) {
           int delayMilliseconds = 1000;
           loggingService.addToAppLog("Reconnection attempt $reconnectAttempts failed. Waiting ${delayMilliseconds}ms before retry...");
           await Future.delayed(Duration(milliseconds: delayMilliseconds));
         }
       }
 
-      if(isConnected()){
+      if (_cancelReconnect) {
+        isReconnecting = false;
+        return;
+      }
+
+      if (isConnected()) {
         loggingService.addToAppLog("Successfully reconnected MQTT Agent $agentName after $reconnectAttempts attempts");
         reconnectAttempts = 0;
         isReconnecting = false;
@@ -69,13 +82,12 @@ class MqttAgent{
     }
   }
 
-  void callback(MqttReceivedMessage<MqttMessage?> message, DateTime recTime){
-    final recMess = message.payload as MqttPublishMessage;
-    processingFunction(connectionUrl, message.topic, recMess.payload.message, recTime, null, agentName);
+  void callback(String topic, Uint8Buffer payload, DateTime recTime) {
+    processingFunction(connectionUrl, topic, payload, recTime, null, agentName);
   }
 
   bool isConnected() {
-    return mqttService.client != null && mqttService.client!.connectionStatus!.state == MqttConnectionState.connected;
+    return mqttService.isConnected;
   }
 
   void setPosition(Position? position){

@@ -45,6 +45,7 @@ class MqttAgentManager{
 
   void disconnectAll(){
     for(MqttAgent agent in agents){
+      agent.stopReconnecting();
       agent.mqttService.disconnect();
     }
   }

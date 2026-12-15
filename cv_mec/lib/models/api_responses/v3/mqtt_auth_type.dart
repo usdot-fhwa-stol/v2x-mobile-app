@@ -1,4 +1,5 @@
-enum MQTTAuthType{
+enum MQTTAuthType {
+  NONE,
   USERNAME_PASSWORD,
-  CLIENT_CERT
+  CLIENT_CERT,
 }

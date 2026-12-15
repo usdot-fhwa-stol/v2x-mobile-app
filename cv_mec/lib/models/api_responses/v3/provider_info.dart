@@ -58,7 +58,7 @@ class ProviderInfo {
               protocol: 'tcp',
               port: 1883,
               tls: false,
-              authType: MQTTAuthType.USERNAME_PASSWORD,
+              authType: MQTTAuthType.NONE,
             ),
       payloadFormat: json['payloadFormat'] as String? ?? '',
       aclRulesPath: json['aclRulesPath'] as String? ?? '',

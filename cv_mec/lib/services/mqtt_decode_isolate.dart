@@ -1,18 +1,19 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:cv_mec/models/mqtt_decode_settings.dart';
 import 'package:cv_mec/models/msg_types.dart';
 import 'package:cv_mec/services/asn_service.dart';
-import 'package:flutter/services.dart';
-import 'package:iss_scms/iss_scms.dart';
 import 'package:iss_scms/models/validate_status.dart';
 
 
 class MqttDecodeIsolate {
   Isolate? _isolate;
   ReceivePort? _receivePort;
+  ReceivePort? _errorPort;
+  ReceivePort? _exitPort;
   SendPort? _workerSendPort;
 
   int _requestId = 0;
@@ -30,16 +31,26 @@ class MqttDecodeIsolate {
     }
 
     _receivePort = ReceivePort();
-    _isolate = await Isolate.spawn(_mqttDecodeWorkerEntrypoint, {
-      'mainSendPort': _receivePort!.sendPort,
-      'decodeSettings': decodeSettings.toMap(),
-      'rootIsolateToken': rootIsolateToken,
-      'enableScmsValidation': enableScmsValidation,
-      'scmsToken': scmsToken,
-      'scmsDeviceId': scmsDeviceId,
-    });
+    _errorPort = ReceivePort();
+    _exitPort = ReceivePort();
 
     final completer = Completer<void>();
+
+    _errorPort!.listen((dynamic errorData) {
+      final error = StateError('MQTT decode isolate error: $errorData');
+      if (!completer.isCompleted) {
+        completer.completeError(error);
+      }
+      stop();
+    });
+
+    _exitPort!.listen((_) {
+      if (!completer.isCompleted) {
+        completer.completeError(StateError('MQTT decode isolate exited before becoming ready'));
+      }
+      stop();
+    });
+
     _receivePort!.listen((dynamic message) {
       if (message is SendPort) {
         _workerSendPort = message;
@@ -60,16 +71,48 @@ class MqttDecodeIsolate {
       }
     });
 
+    try {
+      _isolate = await Isolate.spawn(
+        _mqttDecodeWorkerEntrypoint,
+        {
+          'mainSendPort': _receivePort!.sendPort,
+          'decodeSettings': decodeSettings.toMap(),
+          'rootIsolateToken': rootIsolateToken,
+          'enableScmsValidation': enableScmsValidation,
+          'scmsToken': scmsToken,
+          'scmsDeviceId': scmsDeviceId,
+        },
+        onError: _errorPort!.sendPort,
+        onExit: _exitPort!.sendPort,
+      );
+    } catch (e) {
+      stop();
+      rethrow;
+    }
+
     await completer.future;
   }
 
   void stop() {
-    _isolate?.kill(priority: Isolate.immediate);
+    final sendPort = _workerSendPort;
+    final isolate = _isolate;
     _isolate = null;
     _workerSendPort = null;
     _receivePort?.close();
     _receivePort = null;
+    _errorPort?.close();
+    _errorPort = null;
+    _exitPort?.close();
+    _exitPort = null;
     _pending.clear();
+
+    // Ask the worker isolate to close its ReceivePort and exit gracefully instead of
+    // force-killing it mid-flight (which can abort pending native/FFI/platform calls).
+    if (sendPort != null) {
+      sendPort.send(const {'type': 'shutdown'});
+    } else {
+      isolate?.kill(priority: Isolate.beforeNextEvent);
+    }
   }
 
   Future<void> dispose() async {
@@ -95,11 +138,13 @@ class MqttDecodeIsolate {
     final id = _requestId++;
     _pending[id] = onResult;
 
+    final Uint8List payloadBytes = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+
     sendPort.send({
       'id': id,
       'broker': broker,
       'topic': topic,
-      'bytes': bytes,
+      'bytes': payloadBytes,
       'recTimeMs': recTime.millisecondsSinceEpoch,
       'sendTimeMs': sendTime?.millisecondsSinceEpoch,
       'source': source,
@@ -109,36 +154,21 @@ class MqttDecodeIsolate {
 
 void _mqttDecodeWorkerEntrypoint(Map<String, dynamic> initialData) async {
   final SendPort mainSendPort = initialData['mainSendPort'] as SendPort;
-  final RootIsolateToken? rootIsolateToken = initialData['rootIsolateToken'] as RootIsolateToken?;
-  final bool enableScmsValidation = initialData['enableScmsValidation'] as bool? ?? false;
-  final String scmsToken = (initialData['scmsToken'] as String?) ?? '';
-  final String scmsDeviceId = (initialData['scmsDeviceId'] as String?) ?? 'obu';
   final Map<String, dynamic> decodeSettingsMap =
       ((initialData['decodeSettings'] as Map?) ?? const <String, dynamic>{})
           .cast<String, dynamic>();
   final MqttDecodeSettings decodeSettings = MqttDecodeSettings.fromMap(decodeSettingsMap);
 
-  if (rootIsolateToken != null) {
-    BackgroundIsolateBinaryMessenger.ensureInitialized(rootIsolateToken);
-  }
-
-  final receivePort = ReceivePort();
-  mainSendPort.send(receivePort.sendPort);
-
   final asnService = ASNService();
-  final scms = IssScms();
-  bool scmsReady = false;
+  final receivePort = ReceivePort();
 
-  if (enableScmsValidation && scmsToken.isNotEmpty) {
-    try {
-      scmsReady = await scms.activateScms(scmsToken, scmsDeviceId);
-    } catch (_) {
-      scmsReady = false;
-    }
-  }
-
-  receivePort.listen((dynamic message) async {
+  receivePort.listen((dynamic message) {
     if (message is! Map<String, dynamic>) {
+      return;
+    }
+
+    if (message['type'] == 'shutdown') {
+      receivePort.close();
       return;
     }
 
@@ -155,9 +185,9 @@ void _mqttDecodeWorkerEntrypoint(Map<String, dynamic> initialData) async {
     final String hex = ASNService.bytesToHex(bytes);
     final MsgType msgType = asnService.determineHexMessageType(hex);
 
-    // if (scmsReady) {
+    // if (scmsReady && scms != null) {
     //   try {
-    //     validity = await scms.validate(bytes);
+    //     validity = await scms!.validate(bytes);
     //   } catch (e) {
     //     validity = ValidateStatus.FAILURE;
     //     validationError = e.toString();
@@ -248,7 +278,7 @@ void _mqttDecodeWorkerEntrypoint(Map<String, dynamic> initialData) async {
             'decoded': null,
             'decodedType': null,
           });
-          break;
+          return;
       }
     } catch (e) {
       mainSendPort.send({
@@ -281,4 +311,7 @@ void _mqttDecodeWorkerEntrypoint(Map<String, dynamic> initialData) async {
       'decoded': decoded, 
     });
   });
+
+  // Only report ready once ASNService is initialized and receivePort is listening.
+  mainSendPort.send(receivePort.sendPort);
 }
