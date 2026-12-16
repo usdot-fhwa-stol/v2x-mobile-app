@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:cv_mec/controllers/settings_controller.dart';
 import 'package:cv_mec/models/api_responses/v3/credentials.dart';
 import 'package:cv_mec/models/api_responses/v3/message_topics.dart';
 import 'package:cv_mec/models/api_responses/v3/message_topic.dart';
@@ -9,12 +10,18 @@ import 'package:cv_mec/models/api_responses/v3/provider_info.dart';
 import 'package:cv_mec/models/api_responses/v3/acl_rule.dart';
 import 'package:cv_mec/models/api_responses/v3/mqtt_auth_type.dart';
 import 'package:cv_mec/models/api_responses/v3/connection_source.dart';
+import 'package:cv_mec/models/etx/full_registration.dart';
+import 'package:cv_mec/models/etx/registration.dart';
+import 'package:cv_mec/models/etx/registration_retrieval_exception.dart';
+import 'package:cv_mec/models/mqtt/certificate_connection_credentials.dart';
 import 'package:cv_mec/models/mqtt/connection_credentials.dart';
 import 'package:cv_mec/models/mqtt/mqtt_agent.dart';
 import 'package:cv_mec/models/mqtt/username_connection_credentials.dart';
 import 'package:cv_mec/models/msg_types.dart';
 import 'package:cv_mec/services/api_service.dart';
 import 'package:cv_mec/services/asn_service.dart';
+import 'package:cv_mec/services/file_service.dart';
+import 'package:cv_mec/services/param_controller.dart';
 import 'package:dart_geohash/dart_geohash.dart';
 import 'package:get/get.dart';
 import 'package:geolocator/geolocator.dart';
@@ -26,9 +33,13 @@ class ApiProviderAgent extends MqttAgent {
   final ProviderInfo providerInfo;
   AclRule? aclRules;
   Credentials? credentials;
+  FullRegistration? fullRegistration;
   
   ApiService apiService = Get.find<ApiService>();
   ASNService asnService = Get.find<ASNService>();
+  late final FileService fileService = Get.find<FileService>();
+  late final ParamController paramController = Get.find<ParamController>();
+  late final SettingsController settingsController = Get.find<SettingsController>();
   GeoHasher geohasher = GeoHasher();
 
   String currentGeohash = "";
@@ -61,16 +72,10 @@ class ApiProviderAgent extends MqttAgent {
     List<AclRule>? rules = await apiService.getProviderAclRulesByPath(providerInfo.aclRulesPath);
     if(rules != null && rules.isNotEmpty){
       aclRules = rules.first;
-      loggingService.logInfo("Subscriber Topics for provider ${providerInfo.key}: ${messageTopics!.subscribe.map((e) => e.topic).toList()}");
-      subscribeTemplateTopics = getTemplateMessageTopics(messageTopics!.subscribe);
-      publishTemplateTopics = getTemplateMessageTopics(messageTopics!.publish);
-      nonGeohashTopics = getNonGeohashTopics(subscribeTemplateTopics);
     }else{
       loggingService.logWarning("No ACL rules found for provider: ${providerInfo.key} aborting connection");
       return 2;
     }
-
-    
 
     ConnectionCredentials? connectionCredentials;
 
@@ -95,9 +100,30 @@ class ApiProviderAgent extends MqttAgent {
         
         break;
       case MQTTAuthType.CLIENT_CERT:
-        loggingService.logWarning("CLIENT_CERT authentication is not yet supported");
-        return 4;
+        final String? regPath = providerInfo.registrationPath;
+        if (regPath == null || regPath.isEmpty) {
+          loggingService.logError("No registration path provided for provider: ${providerInfo.key}");
+          return 3;
+        }
+        final FullRegistration? reg = await _acquireClientCertRegistration(regPath);
+        if (reg == null) {
+          loggingService.logError("Failed to acquire client certificate registration for provider: ${providerInfo.key}");
+          return 3;
+        }
+        fullRegistration = reg;
+        connectionCredentials = CertificateConnectionCredentials.withDeviceId(
+          reg.deviceID,
+          reg.certificates.cert,
+          reg.certificates.key,
+          reg.certificates.ca,
+        );
+        break;
     }
+
+    loggingService.logInfo("Subscriber Topics for provider ${providerInfo.key}: ${messageTopics!.subscribe.map((e) => e.topic).toList()}");
+    subscribeTemplateTopics = getTemplateMessageTopics(messageTopics!.subscribe);
+    publishTemplateTopics = getTemplateMessageTopics(messageTopics!.publish);
+    nonGeohashTopics = getNonGeohashTopics(subscribeTemplateTopics);
 
 
     switch (providerInfo.mqtt.connectionSource){
@@ -114,12 +140,45 @@ class ApiProviderAgent extends MqttAgent {
         break;
 
       case ConnectionSource.ETX_CONNECTION:
-        loggingService.logWarning("ETX_CONNECTION is not yet supported");
-        return 4;
+        final String? connPath = providerInfo.connectionPath;
+        if (connPath == null || connPath.isEmpty) {
+          loggingService.logError("No connection path provided for provider: ${providerInfo.key}");
+          return 4;
+        }
+        final String? deviceId = fullRegistration?.deviceID ?? connectionCredentials?.deviceId;
+        if (deviceId == null || deviceId.isEmpty) {
+          loggingService.logError("No registered device ID available for ETX connection on provider: ${providerInfo.key}");
+          return 4;
+        }
+
+        final String networkType = settingsController.vzMode.value ? "VZ" : "non-VZ";
+        final double lat = (paramController.manualRegistrationMode.value || currentPosition == null)
+            ? paramController.registrationLatitude.value
+            : currentPosition!.latitude;
+        final double lon = (paramController.manualRegistrationMode.value || currentPosition == null)
+            ? paramController.registrationLongitude.value
+            : currentPosition!.longitude;
+
+        loggingService.logInfo(
+          "Requesting ETX connection URL for provider ${providerInfo.key} (Device ID: $deviceId, network: $networkType)",
+        );
+        connectionUrl = await apiService.getConnection(
+          deviceId,
+          lat,
+          lon,
+          networkType,
+          path: connPath,
+        );
+        if (connectionUrl == null || connectionUrl!.isEmpty) {
+          loggingService.logError("Failed to acquire ETX connection URL for provider: ${providerInfo.key}");
+          return 5;
+        }
+        loggingService.logInfo("Acquired ETX connection URL for provider ${providerInfo.key}: $connectionUrl");
+        break;
     }
 
 
-    if(connectionUrl != null){
+    if(connectionUrl != null && connectionUrl!.isNotEmpty){
       return mqttService.connect(
         connectionUrl!,
         connectionCredentials,
@@ -131,6 +190,75 @@ class ApiProviderAgent extends MqttAgent {
     }
     
     return 5;
+  }
+
+  /// Loads a cached registration for this provider or registers a new device against [registrationPath],
+  /// validates it via the registration endpoint, and persists the registration locally.
+  Future<FullRegistration?> _acquireClientCertRegistration(String registrationPath) async {
+    Registration? registration;
+    FullRegistration? resolvedFullRegistration;
+
+    if (await fileService.checkIfRegistrationExists(providerKey: providerInfo.key)) {
+      loggingService.logInfo("Loading cached registration for provider: ${providerInfo.key}");
+      try {
+        registration = await fileService.getRegistration(providerKey: providerInfo.key);
+      } catch (e) {
+        loggingService.logWarning("Failed to read cached registration for provider ${providerInfo.key}: $e");
+        registration = null;
+      }
+
+      if (registration != null) {
+        try {
+          resolvedFullRegistration = await apiService.checkRegistration(
+            registration.deviceID,
+            path: registrationPath,
+          );
+        } on RegistrationRetrievalException catch (e) {
+          loggingService.logError("Error retrieving cached registration for provider ${providerInfo.key}: $e");
+          // Preserve cached registration and let reconnect retry when connectivity recovers.
+          return null;
+        }
+      }
+    }
+
+    if (registration == null || resolvedFullRegistration == null) {
+      loggingService.logInfo(
+        "Requesting new registration for provider ${providerInfo.key} from $registrationPath",
+      );
+      registration = await apiService.getRegistration(
+        paramController.clientType.value,
+        paramController.clientSubtype.value,
+        path: registrationPath,
+      );
+      if (registration == null) {
+        loggingService.logWarning("Unable to retrieve registration from partner API for provider: ${providerInfo.key}");
+        return null;
+      }
+
+      loggingService.logInfo(
+        "Retrieved registration for provider ${providerInfo.key}, Device ID: ${registration.deviceID}",
+      );
+      try {
+        resolvedFullRegistration = await apiService.checkRegistration(
+          registration.deviceID,
+          path: registrationPath,
+        );
+      } on RegistrationRetrievalException catch (e) {
+        loggingService.logError("Error verifying new registration for provider ${providerInfo.key}: $e");
+        return null;
+      }
+    }
+
+    if (resolvedFullRegistration != null) {
+      loggingService.logInfo(
+        "Saving registration locally for provider ${providerInfo.key}, Device ID: ${resolvedFullRegistration.deviceID}",
+      );
+      await fileService.saveRegistration(registration, providerKey: providerInfo.key);
+      return resolvedFullRegistration;
+    }
+
+    loggingService.logWarning("Full registration unavailable for provider: ${providerInfo.key}");
+    return null;
   }
 
   /// Sets up MQTT subscriptions based on ACL rules for this provider.
@@ -158,13 +286,24 @@ class ApiProviderAgent extends MqttAgent {
     }
   }
 
+  String get _geohashSymbol {
+    final symbol = aclRules?.geohash.symbol;
+    if (symbol == null || symbol.isEmpty) {
+      return '';
+    }
+    return symbol;
+  }
+
   @override
   Future<int> updateSubscribers() async{
     
     if(isConnected()){
-      String currentPositionGeohash = getGeohashForCurrentPosition();
       AclRule? rule = aclRules;
-      if(previousGeohash != currentPositionGeohash && rule != null){ // Update subscriptions if geohash has changed
+      if (rule == null || _geohashSymbol.isEmpty || rule.geohash.subscribePrecision <= 0) {
+        return 0;
+      }
+      String currentPositionGeohash = getGeohashForCurrentPosition();
+      if(currentPositionGeohash.isNotEmpty && previousGeohash != currentPositionGeohash){ // Update subscriptions if geohash has changed
 
         int neighborDistance = rule.geohash.subscribeGridRadius;
         Set<String> newSurroundingGeohashes = getGeohashAndNeighbors(currentPositionGeohash, neighborDistance: neighborDistance);
@@ -206,12 +345,14 @@ class ApiProviderAgent extends MqttAgent {
       return "";
     }
 
-
+    String publishedTopic = "";
     for (MessageTopic topic in publishTemplateTopics) {
-      String geohashSymbol = aclRules?.geohash.symbol ?? '@';
-      String geohashSubstitution = getGeohashInTopicFormat(currentGeohash);
-      String topicName = topic.topic.replaceAll(geohashSymbol, geohashSubstitution);
-
+      String topicName = topic.topic;
+      if (_geohashSymbol.isNotEmpty) {
+        String geohashSubstitution = getGeohashInTopicFormat(currentGeohash);
+        topicName = topicName.replaceAll(_geohashSymbol, geohashSubstitution);
+      }
+      
       if(messageType == topic.messageType){
         Uint8Buffer? content = encodeMessage(message, topic, sendTime);
         if(content != null){
@@ -222,11 +363,31 @@ class ApiProviderAgent extends MqttAgent {
             retain: topic.retain,
             messageExpirySeconds: topic.messageExpirySeconds,
           );
+          publishedTopic = topicName;
         }
       }
     }
 
-    return publishTemplateTopics.isNotEmpty ? publishTemplateTopics.first.topic : "";
+    return publishedTopic.isNotEmpty
+        ? publishedTopic
+        : (publishTemplateTopics.isNotEmpty ? publishTemplateTopics.first.topic : "");
+  }
+
+  String _substituteClientTypePlaceholders(String topic) {
+    if (!topic.contains('clientType') && !topic.contains('clientSubtype')) {
+      return topic;
+    }
+    String clientType = paramController.clientType.value;
+    String clientSubtype = paramController.clientSubtype.value;
+    if (fullRegistration != null) {
+      clientType = fullRegistration!.clientType;
+      clientSubtype = fullRegistration!.clientSubtype;
+    }
+    return topic
+        .replaceAll(r'${clientType}', clientType)
+        .replaceAll('{clientType}', clientType)
+        .replaceAll(r'${clientSubtype}', clientSubtype)
+        .replaceAll('{clientSubtype}', clientSubtype);
   }
 
   String getGeohashInTopicFormat(String geohash){
@@ -235,16 +396,17 @@ class ApiProviderAgent extends MqttAgent {
 
   List<MessageTopic> getTopicsForGeohash(String geohash, List<MessageTopic> templateTopics){
     List<MessageTopic> topics = [];
+    if (_geohashSymbol.isEmpty) {
+      return topics;
+    }
     String geohashSubstitution = getGeohashInTopicFormat(geohash);
 
-    String geohashSymbol = aclRules?.geohash.symbol ?? '@';
-
     for(MessageTopic topic in templateTopics){
-      if(topic.topic.contains(geohashSymbol)){
+      if(topic.topic.contains(_geohashSymbol)){
         topics.add(MessageTopic(
           messageType: topic.messageType,
           messageId: topic.messageId,
-          topic: topic.topic.replaceAll(geohashSymbol, geohashSubstitution),
+          topic: topic.topic.replaceAll(_geohashSymbol, geohashSubstitution),
           payloadFormat: topic.payloadFormat,
           payloadEncoding: topic.payloadEncoding,
           qos: topic.qos,
@@ -257,11 +419,13 @@ class ApiProviderAgent extends MqttAgent {
   }
 
   List<MessageTopic> getNonGeohashTopics(List<MessageTopic> templateTopics){
+    if (_geohashSymbol.isEmpty) {
+      return List<MessageTopic>.from(templateTopics);
+    }
     List<MessageTopic> topics = [];
-    String geohashSymbol = aclRules?.geohash.symbol ?? '@';
 
     for(MessageTopic topic in templateTopics){
-      if(!topic.topic.contains(geohashSymbol)){
+      if(!topic.topic.contains(_geohashSymbol)){
         topics.add(topic);
       }
     }
@@ -271,7 +435,8 @@ class ApiProviderAgent extends MqttAgent {
   List<MessageTopic> getTemplateMessageTopics(List<MessageTopic> templateTopics){
     List<MessageTopic> topics = [];
     for(MessageTopic topic in templateTopics){
-      List<String> expandedTopics = extractTopicList(topic.topic);
+      final String resolvedTopic = _substituteClientTypePlaceholders(topic.topic);
+      List<String> expandedTopics = extractTopicList(resolvedTopic);
       for(String t in expandedTopics){
         topics.add(MessageTopic(
           messageType: topic.messageType,
@@ -396,14 +561,14 @@ class ApiProviderAgent extends MqttAgent {
   void setPosition(Position? position){
     currentPosition = position;
     AclRule? rules = aclRules;
-    if (position != null && rules != null) {
+    if (position != null && rules != null && rules.geohash.subscribePrecision > 0) {
       currentGeohash = geohashInBaseThirtyTwo(position.latitude, position.longitude, rules.geohash.subscribePrecision);
     }
   }
 
   String getGeohashForCurrentPosition() {
     AclRule? rules = aclRules;
-    if(currentPosition == null || rules == null){
+    if(currentPosition == null || rules == null || rules.geohash.subscribePrecision <= 0){
       return "";
     }
     return geohashInBaseThirtyTwo(currentPosition!.latitude, currentPosition!.longitude, rules.geohash.subscribePrecision);
@@ -416,8 +581,18 @@ class ApiProviderAgent extends MqttAgent {
 
     switch(messageTopic.payloadFormat) {
       case PayloadFormat.GEO_ROUTED_PROTO_UNSIGNED_UPER:
-        loggingService.logWarning("Payload Format: GEO_ROUTED_PROTO_UNSIGNED_UPER is not yet supported for message sending");
-        return null;
+        if (currentPosition == null) {
+          return null;
+        }
+        final List<int> payloadBytes =
+            asnService.extractMessageFrame(message, messageTopic.messageType) ?? message;
+        final protobuf.GeoRoutedMsg msg = protobuf.GeoRoutedMsg()
+          ..position = (protobuf.Position()
+            ..latitude = currentPosition!.latitude
+            ..longitude = currentPosition!.longitude)
+          ..msgBytes = payloadBytes
+          ..time = Utils.dateTimeToTimestamp(sendTime);
+        message = msg.writeToBuffer();
         break;
       case PayloadFormat.IEEE1609_2_SIGNED_UPER:
         // No further action required because message should already be signed

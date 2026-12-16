@@ -457,12 +457,14 @@ class MapState extends State<MapPage> with RouteAware {
       if (settingsController.isProviderAgentEnabled(provider.key)) {
         try {
 
-          if(provider.key != 'etx'){
-            loggingService.addToAppLog("Adding provider MQTT agent: ${provider.key} (${provider.type})");
-            mqttAgents.addAgent(
-              ApiProviderAgent(provider,processIncomingMessage),
-            );
+          if (provider.key == 'etx' && settingsController.enableEtxMqtt.value) {
+            loggingService.addToAppLog("Skipping provider agent 'etx' because legacy ETX MQTT is enabled");
+            continue;
           }
+          loggingService.addToAppLog("Adding provider MQTT agent: ${provider.key} (${provider.type})");
+          mqttAgents.addAgent(
+            ApiProviderAgent(provider, processIncomingMessage),
+          );
           
           
         } catch (e) {

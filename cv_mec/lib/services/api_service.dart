@@ -98,13 +98,16 @@ class ApiService extends GetxController {
   // This function checks the registration for a given device ID and provides the full registration details if available.
   // If registration is not found, it returns null to indicate that a new registration is needed.
   // Throws RegistrationRetrievalException if there is an error while checking the registration.
-  Future<FullRegistration?> checkRegistration(String deviceID) async {
+  Future<FullRegistration?> checkRegistration(
+    String deviceID, {
+    String path = '/prd/v2/registration',
+  }) async {
     if(token == null){
       await setupToken();
     }
     try {
       loggingService.addToAppLog("Checking Device Registration");
-      final String uri = "${settingsController.baseUri.value}/prd/v2/registration?DeviceID=$deviceID";
+      final String uri = "${settingsController.baseUri.value}$path?DeviceID=$deviceID";
       final Map<String, String> headers = {"Content-Type": "application/json", "Authorization": "Bearer $token"};
 
       var response = await _client.get(Uri.parse(uri), headers: headers);
@@ -135,13 +138,17 @@ class ApiService extends GetxController {
   }
 
 
-  Future getRegistration(String clientType, String clientSubtype) async {
+  Future<Registration?> getRegistration(
+    String clientType,
+    String clientSubtype, {
+    String path = '/prd/v2/registration',
+  }) async {
     if(token == null){
       await setupToken();
     }
     try {
       loggingService.addToAppLog("Registering Device");
-      final String uri = "${settingsController.baseUri.value}/prd/v2/registration";
+      final String uri = "${settingsController.baseUri.value}$path";
       final Map<String, String> headers = {"Content-Type": "application/json", "Authorization": "Bearer $token"};
 
       final String body = jsonEncode({
@@ -159,6 +166,7 @@ class ApiService extends GetxController {
         return registration;
       } else {
         loggingService.showError(response.body.toString());
+        return null;
       }
     } on SocketException catch (e) {
       loggingService.showError("Caught exception when attempting to register app with API: $e");
@@ -169,13 +177,16 @@ class ApiService extends GetxController {
     }
   }
 
-  Future updateRegistration(String deviceID) async {
+  Future<Registration?> updateRegistration(
+    String deviceID, {
+    String path = '/prd/v2/registration',
+  }) async {
     if(token == null){
       await setupToken();
     }
     try {
       loggingService.addToAppLog("Updating Device Registration");
-      final String uri = "${settingsController.baseUri.value}/prd/v2/registration";
+      final String uri = "${settingsController.baseUri.value}$path";
       final Map<String, String> headers = {"Content-Type": "application/json", "Authorization": "Bearer $token"};
 
       final String body = jsonEncode({
@@ -205,13 +216,19 @@ class ApiService extends GetxController {
     }
   }
 
-  Future getConnection(String deviceID, double lat, double long, String networkType) async {
+  Future<String?> getConnection(
+    String deviceID,
+    double lat,
+    double long,
+    String networkType, {
+    String path = '/prd/v2/connection',
+  }) async {
     if(token == null){
       await setupToken();
     }
     try {
-      loggingService.addToAppLog("Registering Device");
-      final String uri = "${settingsController.baseUri.value}/prd/v2/connection";
+      loggingService.addToAppLog("Requesting Connection URL");
+      final String uri = "${settingsController.baseUri.value}$path";
 
       final Map<String, String> headers = {"Content-Type": "application/json", "Authorization": "Bearer $token"};
 
@@ -219,15 +236,23 @@ class ApiService extends GetxController {
 
       var response = await _client.post(Uri.parse(uri), headers: headers, body: body);
 
+      if (response.statusCode != 200) {
+        loggingService.showError("Error requesting ETX connection URL: ${response.statusCode} ${response.body}");
+        return null;
+      }
+
       Map<String, dynamic> json = jsonDecode(response.body.toString());
       loggingService.addToAppLog(response.body.toString());
       if (json.containsKey("MqttURL")) {
-        return json["MqttURL"];
+        return json["MqttURL"] as String?;
       }
 
       return "";
     } on SocketException catch (e) {
-      loggingService.showError("Caught exception when attempting to register app with API: $e");
+      loggingService.showError("Caught exception when attempting to get connection URL from API: $e");
+      return null;
+    } catch (e) {
+      loggingService.showError("Unable to get connection URL for unknown reasons: $e");
       return null;
     }
   }
