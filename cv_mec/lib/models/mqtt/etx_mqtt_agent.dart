@@ -16,7 +16,6 @@ import 'package:cv_mec/services/logging_service.dart';
 import 'package:cv_mec/services/param_controller.dart';
 import 'package:cv_mec/services/timing.dart';
 import 'package:get/get.dart';
-import 'package:mqtt_client/mqtt_client.dart';
 import 'package:typed_data/typed_data.dart';
 import 'package:cv_mec/models/protobuf_models/geo_routed_msg.pb.dart' as protobuf;
 import 'dart:convert';
@@ -294,26 +293,23 @@ class EtxMqttAgent extends MqttAgent{
 
 
 
-  void onGeoRelevanceMessage(MqttReceivedMessage<MqttMessage?> message, DateTime recTime) async {
-    final recMess = message.payload as MqttPublishMessage;
+  void onGeoRelevanceMessage(String topic, Uint8Buffer payload, DateTime recTime) async {
     try{
-      protobuf.GeoRoutedMsg decodedMessage = protobuf.GeoRoutedMsg.fromBuffer(recMess.payload.message);
+      protobuf.GeoRoutedMsg decodedMessage = protobuf.GeoRoutedMsg.fromBuffer(payload);
       DateTime msgTime = Utils.timeStampToDateTime(decodedMessage.time);
-      processingFunction(connectionUrl, message.topic, decodedMessage.msgBytes, recTime, msgTime, "ETX");
+      processingFunction(connectionUrl, topic, decodedMessage.msgBytes, recTime, msgTime, "ETX");
     }catch(e){
-      loggingService.showError("Failed to decode GeoRelevance Message: $e ${ASNService.bytesToHex(recMess.payload.message)}");
+      loggingService.showError("Failed to decode GeoRelevance Message: $e ${ASNService.bytesToHex(payload)}");
     }
     
   }
 
-  void onRawAsnMessage(MqttReceivedMessage<MqttMessage?> message, DateTime recTime) async {
-    final recMess = message.payload as MqttPublishMessage;
-    processingFunction(connectionUrl, message.topic, recMess.payload.message, recTime, null, "ETX");
+  void onRawAsnMessage(String topic, Uint8Buffer payload, DateTime recTime) async {
+    processingFunction(connectionUrl, topic, payload, recTime, null, "ETX");
   }
 
-  void onClientInfo(MqttReceivedMessage<MqttMessage?> message, DateTime recTime){
-    final recMess = message.payload as MqttPublishMessage;
-    loggingService.addToAppLog("ETX Session ID reported by ETX:  ${ascii.decode(recMess.payload.message)} - Note this may be different than the V2X-Mobile-Apps internal Session ID");
+  void onClientInfo(String topic, Uint8Buffer payload, DateTime recTime){
+    loggingService.addToAppLog("ETX Session ID reported by ETX:  ${ascii.decode(payload)} - Note this may be different than the V2X-Mobile-Apps internal Session ID");
   }
 
 

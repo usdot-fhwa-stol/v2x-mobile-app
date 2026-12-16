@@ -26,10 +26,10 @@ class MqttConfig {
   bool get requiresTls => tls || protocol.toLowerCase() == 'ssl';
 
   factory MqttConfig.fromJson(Map<String, dynamic> json) {
-    final authTypeString = json['authType'] as String? ?? 'USERNAME_PASSWORD';
+    final authTypeString = json['authType'] as String? ?? 'NONE';
     final authType = MQTTAuthType.values.firstWhere(
       (e) => e.toString().split('.').last == authTypeString,
-      orElse: () => MQTTAuthType.USERNAME_PASSWORD,
+      orElse: () => MQTTAuthType.NONE,
     );
 
     final connectionSourceString = json['connectionSource'] as String? ?? 'STATIC';
@@ -44,12 +44,14 @@ class MqttConfig {
       orElse: () => MqttVersion.V3_1_1,
     );
 
+    final tls = json['tls'] as bool? ?? false;
+
     return MqttConfig(
       connectionSource: connectionSource,
       host: json['host'] as String? ?? '',
-      protocol: json['protocol'] as String? ?? 'tcp',
-      port: json['port'] as int? ?? 1883,
-      tls: json['tls'] as bool? ?? false,
+      protocol: json['protocol'] as String? ?? (tls ? 'ssl' : 'tcp'),
+      port: json['port'] as int? ?? (tls ? 8883 : 1883),
+      tls: tls,
       authType: authType,
       version: version,
     );

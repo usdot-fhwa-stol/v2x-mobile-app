@@ -768,6 +768,8 @@ class MapState extends State<MapPage> with RouteAware {
     positionSubscription?.cancel();
     sendMessageTimer?.cancel();
     uploadTimer?.cancel();
+    graphicsUpdateTimer?.cancel();
+    mqttAgents.disconnectAll();
     routeObserver.unsubscribe(this);
     configController.stopSiren();
     configController.isBusWarningOn.value = false;
@@ -901,9 +903,8 @@ class MapState extends State<MapPage> with RouteAware {
   }
 
   void processIncomingMessage(String? broker, String topic, List<int> bytes, DateTime recTime, DateTime? sendTime, String source) async {
-    
     // if the decode isolate is ready, use it to decode the message asynchronously
-    if (decodeIsolateReady && !Platform.isLinux) {
+    if (decodeIsolateReady && mqttDecodeIsolate.isReady && !Platform.isLinux) {
       mqttDecodeIsolate.decodeMessage(
         broker: broker,
         topic: topic,

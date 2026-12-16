@@ -17,7 +17,6 @@ import 'package:cv_mec/services/api_service.dart';
 import 'package:cv_mec/services/asn_service.dart';
 import 'package:dart_geohash/dart_geohash.dart';
 import 'package:get/get.dart';
-import 'package:mqtt_client/mqtt_client.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:cv_mec/models/protobuf_models/geo_routed_msg.pb.dart' as protobuf;
 import 'package:cv_mec/models/utils.dart';
@@ -76,6 +75,9 @@ class ApiProviderAgent extends MqttAgent {
     ConnectionCredentials? connectionCredentials;
 
     switch(providerInfo.mqtt.authType){
+      case MQTTAuthType.NONE:
+        connectionCredentials = null;
+        break;
       case MQTTAuthType.USERNAME_PASSWORD:
         String? path = providerInfo.credentialsPath;
         if(path != null){
@@ -100,12 +102,15 @@ class ApiProviderAgent extends MqttAgent {
 
     switch (providerInfo.mqtt.connectionSource){
       case ConnectionSource.STATIC:
-        if(providerInfo.mqtt.protocol.toLowerCase() == 'wss'){
+        if (providerInfo.mqtt.protocol.toLowerCase() == 'wss') {
           // MqttService only opens raw TCP or TLS sockets, so fail instead of connecting without encryption
           loggingService.logError("Secure websocket (wss) connections are not supported. Provider: ${providerInfo.key}");
           return 4;
         }
-        connectionUrl = "${providerInfo.mqtt.protocol}://${providerInfo.mqtt.host}:${providerInfo.mqtt.port}";
+        final protocol = providerInfo.mqtt.protocol.isNotEmpty
+            ? providerInfo.mqtt.protocol
+            : (providerInfo.mqtt.requiresTls ? 'ssl' : 'tcp');
+        connectionUrl = "$protocol://${providerInfo.mqtt.host}:${providerInfo.mqtt.port}";
         break;
 
       case ConnectionSource.ETX_CONNECTION:
@@ -115,7 +120,12 @@ class ApiProviderAgent extends MqttAgent {
 
 
     if(connectionUrl != null){
-      return mqttService.connect(connectionUrl!, connectionCredentials, useTls: providerInfo.mqtt.requiresTls);
+      return mqttService.connect(
+        connectionUrl!,
+        connectionCredentials,
+        useTls: providerInfo.mqtt.requiresTls,
+        version: providerInfo.mqtt.version,
+      );
     }else{
       loggingService.logError("Connection URL is not available for provider: ${providerInfo.key}");
     }
@@ -202,12 +212,18 @@ class ApiProviderAgent extends MqttAgent {
       String geohashSubstitution = getGeohashInTopicFormat(currentGeohash);
       String topicName = topic.topic.replaceAll(geohashSymbol, geohashSubstitution);
 
-      Uint8Buffer? content = encodeMessage(message, topic, sendTime);
-      if(content != null){
-        mqttService.publishBytes(content, topicName);
+      if(messageType == topic.messageType){
+        Uint8Buffer? content = encodeMessage(message, topic, sendTime);
+        if(content != null){
+          mqttService.publishBytes(
+            content,
+            topicName,
+            qos: topic.qos,
+            retain: topic.retain,
+            messageExpirySeconds: topic.messageExpirySeconds,
+          );
+        }
       }
-
-
     }
 
     return publishTemplateTopics.isNotEmpty ? publishTemplateTopics.first.topic : "";
@@ -443,41 +459,37 @@ class ApiProviderAgent extends MqttAgent {
   void subscribeToTopic(MessageTopic topic){
     switch(topic.payloadFormat){
       case PayloadFormat.GEO_ROUTED_PROTO_UNSIGNED_UPER:
-        mqttService.subscribe(topic.topic, onGeoRelevanceMessage);
+        mqttService.subscribe(topic.topic, onGeoRelevanceMessage, qos: topic.qos);
         break;
       case PayloadFormat.IEEE1609_2_SIGNED_UPER:
-        mqttService.subscribe(topic.topic, onUperAsnMessage);
+        mqttService.subscribe(topic.topic, onUperAsnMessage, qos: topic.qos);
         break;
       case PayloadFormat.UNSIGNED_UPER:
-        mqttService.subscribe(topic.topic, onUperAsnMessage);
+        mqttService.subscribe(topic.topic, onUperAsnMessage, qos: topic.qos);
         break;
     }
 
   }
 
-  void onGeoRelevanceMessage(MqttReceivedMessage<MqttMessage?> message, DateTime recTime) async {
-    final recMess = message.payload as MqttPublishMessage;
+  void onGeoRelevanceMessage(String topic, Uint8Buffer payload, DateTime recTime) async {
     try{
-      protobuf.GeoRoutedMsg decodedMessage = protobuf.GeoRoutedMsg.fromBuffer(recMess.payload.message);
+      protobuf.GeoRoutedMsg decodedMessage = protobuf.GeoRoutedMsg.fromBuffer(payload);
       DateTime msgTime = Utils.timeStampToDateTime(decodedMessage.time);
-      processingFunction(connectionUrl, message.topic, decodedMessage.msgBytes, recTime, msgTime, agentName);
+      processingFunction(connectionUrl, topic, decodedMessage.msgBytes, recTime, msgTime, agentName);
     }catch(e){
-      loggingService.showError("Failed to decode GeoRelevance Message: $e ${ASNService.bytesToHex(recMess.payload.message)}");
+      loggingService.showError("Failed to decode GeoRelevance Message: $e ${ASNService.bytesToHex(payload)}");
     }
     
   }
 
-  void onStringAsnMessage(MqttReceivedMessage<MqttMessage?> message, DateTime recTime) async {
-    final recMessage = message.payload as MqttPublishMessage;
-    
+  void onStringAsnMessage(String topic, Uint8Buffer payload, DateTime recTime) async {
     //Convert the Hexadecimal contents of the message into bytes
-    List<int> payloadBytes = ASNService.hexToBytes(recMessage.payload.message.toString());
-    processingFunction(connectionUrl, message.topic, payloadBytes, recTime, null, agentName);
+    List<int> payloadBytes = ASNService.hexToBytes(payload.toString());
+    processingFunction(connectionUrl, topic, payloadBytes, recTime, null, agentName);
     
   }
 
-  void onUperAsnMessage(MqttReceivedMessage<MqttMessage?> message, DateTime recTime) async {
-    final recMess = message.payload as MqttPublishMessage;
-    processingFunction(connectionUrl, message.topic, recMess.payload.message, recTime, null, agentName);
+  void onUperAsnMessage(String topic, Uint8Buffer payload, DateTime recTime) async {
+    processingFunction(connectionUrl, topic, payload, recTime, null, agentName);
   }
 }
