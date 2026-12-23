@@ -40,17 +40,18 @@ public class IssScmsPlugin: NSObject, FlutterPlugin {
         if let signer = localSigning {
           if let args = call.arguments as? Dictionary<String, Any>{
             let message = args["message"] as! FlutterStandardTypedData
+            let shouldValidate = args["shouldValidate"] as? Bool ?? true
             do{
-              let (valid, _) = try signer.validate(message:message.data, shouldValidate:true)
-              result(getNameForValidateStatus(status:valid))
+              let (valid, _) = try signer.validate(message: message.data, shouldValidate: shouldValidate)
+              result(getNameForValidateStatus(status: valid))
             } catch{
-              result(getNameForValidateStatus(status:ValidateStatus.FAILURE))
+              result(getNameForValidateStatus(status: ValidateStatus.FAILURE))
             }
           }else{
-            result(getNameForValidateStatus(status:ValidateStatus.FAILURE))
+            result(getNameForValidateStatus(status: ValidateStatus.FAILURE))
           }
         }else{
-          result(getNameForValidateStatus(status:ValidateStatus.FAILURE))
+          result(getNameForValidateStatus(status: ValidateStatus.FAILURE))
         }
       case "sign":
         if let args = call.arguments as? Dictionary<String, Any>{
@@ -59,15 +60,13 @@ public class IssScmsPlugin: NSObject, FlutterPlugin {
             if( state == SigningAPIState.READY){
               let psid = args["psid"] as! Int
               let tbsOer = args["tbsOer"] as! FlutterStandardTypedData
-              let jIndex = args["jIndex"] as? Int
-              let digestSigner = args["digestSigner"] as? Bool
+              let jIndex = args["jIndex"] as? Int ?? 0
+              let digestSigner = args["digestSigner"] as? Bool ?? false
               do {
-                  
-                  
-                let outputArray = try signer.sign(psid: psid, tbsOer: tbsOer.data)
+                let outputArray = try signer.sign(psid: psid, tbsOer: tbsOer.data, jIndex: jIndex, digestSigner: digestSigner)
                 result(outputArray)
               } catch {
-                print("❌ Error getting device certs: \(error)")
+                print("❌ Error signing message: \(error)")
                 result(nil)
               }
             }else{
@@ -76,23 +75,25 @@ public class IssScmsPlugin: NSObject, FlutterPlugin {
           } else {
             result(nil)
           }
+        } else {
+          result(nil)
         }
       case "getDeviceCerts":
         if let args = call.arguments as? Dictionary<String, Any>{
           let token = args["token"] as? String ?? ""
           let deviceId = args["deviceId"] as? String ?? ""
-          var tokenType = TokenType.APP;
+          var tokenType = TokenType.APP
 
           if let signer = localSigning {
             if((args["tokenType"] as? Int ?? 0) != 0){
-              tokenType = TokenType.DM_DASHBOARD;
+              tokenType = TokenType.DM_DASHBOARD
             }
             Task {
               do {
                   if(signer.getState() == SigningAPIState.READY){
                     result(nil)
                   }else{
-                    let certs = try await signer.getDeviceCerts(token: token, type: tokenType, deviceId: deviceId)
+                    try await signer.getDeviceCerts(token: token, type: tokenType, deviceId: deviceId)
                     result(nil)
                   }
               } catch {
@@ -100,6 +101,8 @@ public class IssScmsPlugin: NSObject, FlutterPlugin {
                   result(nil)
               }
             }
+          } else {
+            result(nil)
           }
         }else{
           result(nil)
@@ -112,7 +115,22 @@ public class IssScmsPlugin: NSObject, FlutterPlugin {
         result(SigningAPIState.NEED_CERTS.rawValue)
       }
       case "topOffCerts":
-        result("")
+        if let args = call.arguments as? Dictionary<String, Any>, let signer = localSigning {
+          let token = args["token"] as? String ?? ""
+          let deviceId = args["deviceId"] as? String ?? ""
+          let tokenType: TokenType = (args["tokenType"] as? Int ?? 0) != 0 ? .DM_DASHBOARD : .APP
+          Task {
+            do {
+              try await signer.topOffCerts(token: token, type: tokenType, deviceId: deviceId)
+              result(nil)
+            } catch {
+              print("❌ Error topping off certs: \(error)")
+              result(nil)
+            }
+          }
+        } else {
+          result(nil)
+        }
       default:
         result(FlutterMethodNotImplemented)
     }

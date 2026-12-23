@@ -905,6 +905,8 @@ class MapState extends State<MapPage> with RouteAware {
   }
 
   void processIncomingMessage(String? broker, String topic, List<int> bytes, DateTime recTime, DateTime? sendTime, String source) async {
+    
+    
     // if the decode isolate is ready, use it to decode the message asynchronously
     if (decodeIsolateReady && mqttDecodeIsolate.isReady && !Platform.isLinux) {
       mqttDecodeIsolate.decodeMessage(
@@ -927,11 +929,11 @@ class MapState extends State<MapPage> with RouteAware {
     String? trimmedHex = asnService.trimMessageHeaders(hex, startFlag);
     ValidateStatus validity = ValidateStatus.FAILURE;
 
-    // try {
-    //   validity = await scms.validate(bytes);
-    // } catch (e) {
-    //   loggingService.showError("SCMS validation failed: $e");
-    // }
+    try {
+      validity = await scms.validate(bytes);
+    } catch (e) {
+      loggingService.showError("SCMS validation failed: $e");
+    }
 
 
     switch (msgType) {

@@ -5,11 +5,11 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
-import com.iss_scms.dm.android.localdevicesecurityapi.LocalSigning
-import com.iss_scms.dm.android.localdevicesecurityapi.TokenType
-import com.iss_scms.dm.android.localdevicesecurityapi.ScmsEnvironment
-import com.iss_scms.dm.android.localdevicesecurityapi.ValidateStatus
-import com.iss_scms.dm.android.localdevicesecurityapi.SigningAPIState
+import com.trafficauth.sdk.LocalSigning
+import com.trafficauth.sdk.TokenType
+import com.trafficauth.sdk.ScmsEnvironment
+import com.trafficauth.sdk.ValidateStatus
+import com.trafficauth.sdk.SigningAPIState
 import android.content.Context
 import kotlinx.coroutines.*
 import android.util.Log
@@ -31,7 +31,6 @@ class IssScmsPlugin: FlutterPlugin, MethodCallHandler {
     scope = CoroutineScope(Dispatchers.IO)
   }
 
-  @kotlin.ExperimentalStdlibApi
   override fun onMethodCall(call: MethodCall, result: Result) {
     val args = call.arguments<Map<String, Any>>()
     if (call.method == "getPlatformVersion") {
@@ -42,11 +41,12 @@ class IssScmsPlugin: FlutterPlugin, MethodCallHandler {
     }
     else if(call.method == "validate"){
       val message = args?.get("message") as ByteArray
-      val hex = message.joinToString(separator = "") { "%02X".format(it) }
+      val shouldValidate = args["shouldValidate"] as? Boolean ?: true
       try{
-        val (valid, _) = LocalSigning.validate(message, true)
+        val (valid, _) = LocalSigning.validate(message, shouldValidate)
         result.success(valid.name)
-      } catch (e: IllegalArgumentException) {
+      } catch (e: Exception) {
+        Log.e("IssScmsPlugin", "Failure validating message: ${e.message}")
         result.success(ValidateStatus.FAILURE.name)
       }
     }else if(call.method == "sign"){
@@ -54,22 +54,27 @@ class IssScmsPlugin: FlutterPlugin, MethodCallHandler {
       if( state== SigningAPIState.READY){
         val psid = args?.get("psid") as Int
         val tbsOer = args?.get("tbsOer") as ByteArray
-        val jIndex = args?.get("jIndex") as? Int
-        val digestSigner = args?.get("digestSigner") as? Boolean
+        val jIndex = args?.get("jIndex") as? Int ?: 0
+        val digestSigner = args?.get("digestSigner") as? Boolean ?: false
 
-        val outputArray = LocalSigning.sign(psid, tbsOer)
-        result.success(outputArray) 
+        try {
+          val outputArray = LocalSigning.sign(psid, tbsOer, jIndex, digestSigner)
+          result.success(outputArray)
+        } catch (e: Exception) {
+          Log.e("IssScmsPlugin", "Failure signing message: ${e.message}")
+          result.success(null)
+        }
       }else{
         result.success(null)
       }
       
     }else if(call.method == "getDeviceCerts"){
       val token = args?.get("token") as String
-      val tokenType = TokenType.values()[args?.get("tokenType") as Int]
+      val tokenType = if ((args?.get("tokenType") as? Int ?: 0) != 0) TokenType.DM_DASHBOARD else TokenType.APP
       val deviceId = args?.get("deviceId") as String
       scope.launch {
         try {
-            LocalSigning.getDeviceCerts(token, TokenType.DM_DASHBOARD, deviceId)
+            LocalSigning.getDeviceCerts(token, tokenType, deviceId)
             Log.d("IssScmsPlugin", "Success in Downloading Certificates")
             withContext(Dispatchers.Main) {
                 result.success(null)
@@ -87,7 +92,7 @@ class IssScmsPlugin: FlutterPlugin, MethodCallHandler {
     }else if(call.method == "topOffCerts"){
       val token = args?.get("token") as String
       val deviceId = args?.get("deviceId") as String
-      val tokenType = TokenType.values()[args?.get("tokenType") as Int]
+      val tokenType = if ((args?.get("tokenType") as? Int ?: 0) != 0) TokenType.DM_DASHBOARD else TokenType.APP
       scope.launch {
         try {
             LocalSigning.topOffCerts(token, tokenType, deviceId)
@@ -95,6 +100,7 @@ class IssScmsPlugin: FlutterPlugin, MethodCallHandler {
                 result.success(null)
             }
         } catch (e: Exception) {
+            Log.d("IssScmsPlugin", "Failure in Topping Off Certificates: ${e.message}")
             withContext(Dispatchers.Main) {
                 result.success(null)
             }
@@ -108,5 +114,6 @@ class IssScmsPlugin: FlutterPlugin, MethodCallHandler {
 
   override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
     channel.setMethodCallHandler(null)
+    scope.cancel()
   }
 }
