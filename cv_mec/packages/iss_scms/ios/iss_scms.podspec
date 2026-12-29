@@ -17,14 +17,14 @@ A new Flutter plugin project.
   s.source           = { :path => '.' }
   s.source_files = 'Classes/**/*' #, 'Dependencies/swift-algorithms/Sources/**/*.swift'
   s.dependency 'Flutter'
-  s.platform = :ios, '13.0'
+  s.platform = :ios, '17.0'
 
   # Flutter.framework does not contain a i386 slice.
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386' }
   s.swift_version = '5.0'
 
-  lib_encoder_lib_url = 'https://github.com/TrafficAuth/trafficauth-sdk-ios/releases/download/v1.0.2/libEncoderLib.xcframework.zip'
-  traffic_auth_url = 'https://github.com/TrafficAuth/trafficauth-sdk-ios/releases/download/v1.0.2/TrafficAuthSDK.xcframework.zip'
+  lib_encoder_lib_url = 'https://github.com/TrafficAuth/trafficauth-sdk-ios/releases/download/v1.0.8/libEncoderLib.xcframework.zip'
+  traffic_auth_url = 'https://github.com/TrafficAuth/trafficauth-sdk-ios/releases/download/v1.0.8/TrafficAuthSDK.xcframework.zip'
   
   lib_encoder_lib_path = download_remote_xcframework(lib_encoder_lib_url, 'Frameworks', 'libEncoderLib')
   traffic_auth_path = download_remote_xcframework(traffic_auth_url, 'Frameworks', 'TrafficAuthSDK')

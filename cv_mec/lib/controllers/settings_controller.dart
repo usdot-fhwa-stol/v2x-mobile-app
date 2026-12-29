@@ -59,6 +59,8 @@ class SettingsController extends GetxController {
   bool showTimsSettings = (dotenv.env['SHOW_TIMS_SETTINGS'] ?? 'false').toLowerCase() == 'true';
 
   bool latencyLoggingEnabled = (dotenv.env['ENABLE_LATENCY_LOGGING'] ?? 'false').toLowerCase() == 'true';
+  bool signatureTimingLoggingEnabled =
+      (dotenv.env['ENABLE_SIGNATURE_TIMING_LOGGING'] ?? 'false').trim().toLowerCase() == 'true';
   String loggingLevel = (dotenv.env['LOGGING_LEVEL'] ?? 'info').toLowerCase();
 
   Rx<bool> darkModeState = Get.isDarkMode.obs;

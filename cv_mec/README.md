@@ -75,6 +75,7 @@ cp sample.env .env
 | USE_GPS_TIMESTAMP_FOR_SEND_TIME | If true, outbound message send time uses the latest GPS timestamp instead of timing service time | false | No | Yes |
 | LOGGING_LEVEL | Minimum log level to write (`debug`, `info`, `warning`, `error`) | info | No | No |
 | ENABLE_LATENCY_LOGGING | Logs the latency between receiving a message and rendering it on the map to a LATENCY_LOG csv file. Each row has a status: RENDERED (received and drawn), SUPERSEDED (replaced by a newer message for the same source before being drawn), or EXPIRED (removed before being drawn). | false | No | No |
+| ENABLE_SIGNATURE_TIMING_LOGGING | Logs the time taken to sign outbound messages (`SIGN`) and verify signatures on received messages (`VERIFY`) to a `SIGNATURE_TIMING_LOG_<epoch_ms>.csv` file, reporting both total mobile-app duration, native signing SDK duration, and app overhead (columns: `operation`, `message_type`, `status`, `timestamp_ms`, `total_duration_ms`, `sdk_duration_ms`, `app_overhead_ms`, `payload_bytes`). | false | No | No |
 | TOLLING_ENABLED | Enable or disable tolling features in the application | true | No | No |
 | SHOW_TIMS | Show TIMS-related settings and features (alias for SHOW_TIMS_SETTINGS) | true | No | No |
 | SHOW_ISS_BROKER_URL | Show the ISS broker URL setting field | false | No | No |

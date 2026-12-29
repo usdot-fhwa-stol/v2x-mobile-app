@@ -7,6 +7,9 @@ import 'package:ntp/ntp.dart';
 import 'package:flutter_kronos_plus/flutter_kronos_plus.dart';
 
 class Timing extends GetxController {
+  static const Duration defaultKronosRefreshInterval = Duration(seconds: 5);
+  static const Duration defaultSystemUpdateInterval = Duration(seconds: 1);
+
   Rx<DateTime> geoTime = DateTime.now().toUtc().obs;
   Rx<DateTime> ntpTime = DateTime.now().toUtc().obs;
   Rx<DateTime> kronosTime = DateTime.now().toUtc().obs;
@@ -16,11 +19,34 @@ class Timing extends GetxController {
 
   Timer? _systemTimer;
   Timer? _ntpTimer;
-  late LocationService _locationService;
+  Timer? _kronosTimer;
+  late final LocationService _locationService;
   StreamSubscription<Position>? _positionStream;
 
-  Timing() {
-    _locationService = Get.find<LocationService>();
+  final Future<int?> Function() _fetchKronosTimeMs;
+  final void Function() _triggerKronosSync;
+  final bool _isMobile;
+  final Duration _kronosRefreshInterval;
+  final Duration _systemUpdateInterval;
+
+  final Stopwatch _monotonicClock = Stopwatch()..start();
+  DateTime? _kronosAnchorTime;
+  Duration? _kronosAnchorElapsed;
+  bool _kronosSyncInFlight = false;
+
+  Timing({
+    LocationService? locationService,
+    Future<int?> Function()? fetchKronosTimeMs,
+    void Function()? triggerKronosSync,
+    bool? isMobile,
+    Duration kronosRefreshInterval = defaultKronosRefreshInterval,
+    Duration systemUpdateInterval = defaultSystemUpdateInterval,
+  })  : _fetchKronosTimeMs = fetchKronosTimeMs ?? (() => FlutterKronosPlus.getCurrentTimeMs),
+        _triggerKronosSync = triggerKronosSync ?? FlutterKronosPlus.sync,
+        _isMobile = isMobile ?? (Platform.isAndroid || Platform.isIOS),
+        _kronosRefreshInterval = kronosRefreshInterval,
+        _systemUpdateInterval = systemUpdateInterval {
+    _locationService = locationService ?? Get.find<LocationService>();
   }
 
   void getPermission() async {
@@ -35,16 +61,20 @@ class Timing extends GetxController {
     return _ntpTimer?.isActive ?? false;
   }
 
+  bool kronosUpdatesActive() {
+    return _kronosTimer?.isActive ?? false;
+  }
+
   void iterateAllTimestamps() {
-    DateTime currTime = DateTime.now();
+    DateTime currTime = DateTime.now().toUtc();
     _updateSystemTime(currTime);
     _updateNtpTime(currTime);
     _updateGeoTime(currTime);
-    _updateKronosTime(currTime);
+    kronosTime.value = getKronosTime();
   }
 
   void _setNtpTimeOffset(DateTime currNtpTime, {bool update = false}) {
-    DateTime currTime = (DateTime.now()).toUtc();
+    DateTime currTime = DateTime.now().toUtc();
     ntpOffset.value = currNtpTime.toUtc().difference(currTime);
     // if currNtpTime behind, ntpOffset is negative
     if (update) {
@@ -53,7 +83,7 @@ class Timing extends GetxController {
   }
 
   void _setGeospatialTimeOffset(DateTime currGeoTime, {bool update = false}) {
-    DateTime currTime = (DateTime.now()).toUtc();
+    DateTime currTime = DateTime.now().toUtc();
     geoOffset.value = currGeoTime.toUtc().difference(currTime);
     if (update) {
       _updateGeoTime(currGeoTime);
@@ -76,30 +106,48 @@ class Timing extends GetxController {
     return DateTime.now().toUtc().add(geoOffset.value);
   }
 
-  void _updateKronosTime(DateTime currTime) async {
-    if (Platform.isAndroid || Platform.isIOS) {
-      final result = await Future.wait([
-        FlutterKronosPlus.getCurrentTimeMs,
-        FlutterKronosPlus.getCurrentNtpTimeMs,
-      ]);
-      kronosTime.value = DateTime.fromMillisecondsSinceEpoch(result[0]!).toUtc();
-    } else {
-      kronosTime.value = DateTime.now().toUtc();
+  /// Refreshes the Kronos time anchor over the platform channel without
+  /// overlapping concurrent calls.
+  Future<void> syncKronosAnchor() async {
+    if (!_isMobile || _kronosSyncInFlight) {
+      return;
+    }
+    _kronosSyncInFlight = true;
+    try {
+      final Duration elapsedBefore = _monotonicClock.elapsed;
+      final int? currentTimeMs = await _fetchKronosTimeMs();
+      final Duration elapsedAfter = _monotonicClock.elapsed;
+      if (currentTimeMs != null) {
+        final Duration midpoint = elapsedBefore + ((elapsedAfter - elapsedBefore) ~/ 2);
+        _kronosAnchorTime = DateTime.fromMillisecondsSinceEpoch(currentTimeMs, isUtc: true);
+        _kronosAnchorElapsed = midpoint;
+        kronosTime.value = _kronosAnchorTime!;
+      }
+    } catch (_) {
+      // Keep the existing anchor or fall back to UTC system clock until the next sync.
+    } finally {
+      _kronosSyncInFlight = false;
     }
   }
 
+  /// Computes the current Kronos UTC time synchronously using the most recent
+  /// Kronos anchor plus elapsed monotonic time, avoiding per-call platform
+  /// channel traffic.
   DateTime getKronosTime() {
-    _updateKronosTime(DateTime.now());
-    return kronosTime.value;
+    final DateTime? anchorTime = _kronosAnchorTime;
+    final Duration? anchorElapsed = _kronosAnchorElapsed;
+    if (_isMobile && anchorTime != null && anchorElapsed != null) {
+      return anchorTime.add(_monotonicClock.elapsed - anchorElapsed);
+    }
+    return DateTime.now().toUtc();
   }
 
   DateTime getNtpTime() {
-    _updateNtpTime(DateTime.now());
-    return ntpTime.value;
+    return DateTime.now().toUtc().add(ntpOffset.value);
   }
 
   DateTime getTime() {
-    if (Platform.isAndroid || Platform.isIOS) {
+    if (_isMobile) {
       return getKronosTime();
     } else {
       return DateTime.now().toUtc();
@@ -115,10 +163,11 @@ class Timing extends GetxController {
 
   void stopLocationUpdates() {
     _positionStream?.cancel();
+    _positionStream = null;
   }
 
   Future<void> handleNtpUpdate(Timer _) async {
-    _setNtpTimeOffset(await NTP.now(lookUpAddress: "time.aws.com", port: 123, timeout: Duration(seconds: 5)));
+    _setNtpTimeOffset(await NTP.now(lookUpAddress: "time.aws.com", port: 123, timeout: const Duration(seconds: 5)));
   }
 
   void startNtpTimeUpdates() {
@@ -131,9 +180,10 @@ class Timing extends GetxController {
 
   void stopNtpTimeUpdates() {
     _ntpTimer?.cancel();
+    _ntpTimer = null;
   }
 
-  void handleSystemTimeUpdate(Timer _) async {
+  void handleSystemTimeUpdate(Timer _) {
     iterateAllTimestamps();
   }
 
@@ -142,21 +192,30 @@ class Timing extends GetxController {
     if (systemTimeUpdatesActive()) {
       _systemTimer?.cancel();
     }
-    _systemTimer = Timer.periodic(const Duration(milliseconds: 5), handleSystemTimeUpdate);
+    _systemTimer = Timer.periodic(_systemUpdateInterval, handleSystemTimeUpdate);
   }
 
   void stopSystemTimeUpdates() {
     _systemTimer?.cancel();
+    _systemTimer = null;
   }
 
-  void startKronosTimeUpdates() async {
-    FlutterKronosPlus.sync();
-
-    int? currentTime = await FlutterKronosPlus.getCurrentTimeMs;
-    kronosTime.value = DateTime.fromMillisecondsSinceEpoch(currentTime!).toUtc();
+  void startKronosTimeUpdates() {
+    if (!_isMobile) {
+      return;
+    }
+    _kronosTimer?.cancel();
+    _triggerKronosSync();
+    syncKronosAnchor();
+    _kronosTimer = Timer.periodic(_kronosRefreshInterval, (_) {
+      syncKronosAnchor();
+    });
   }
 
-  void stopKronosTimeUpdates() {}
+  void stopKronosTimeUpdates() {
+    _kronosTimer?.cancel();
+    _kronosTimer = null;
+  }
 
   void startAllUpdates() {
     startLocationUpdates();
@@ -170,5 +229,11 @@ class Timing extends GetxController {
     // stopNtpTimeUpdates();
     stopSystemTimeUpdates();
     stopKronosTimeUpdates();
+  }
+
+  @override
+  void onClose() {
+    stopAllUpdates();
+    super.onClose();
   }
 }
