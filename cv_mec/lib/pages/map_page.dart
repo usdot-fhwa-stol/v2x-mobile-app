@@ -65,6 +65,7 @@ import 'package:cv_mec/models/message_builders/tum_message_builder.dart';
 import 'package:cv_mec/models/message_managers/map_manager.dart';
 import 'package:cv_mec/models/message_managers/message_latency_tracker.dart';
 import 'package:cv_mec/models/message_managers/received_message_manager.dart';
+import 'package:cv_mec/models/message_managers/signature_timing_logger.dart';
 import 'package:cv_mec/models/message_managers/tam_manager.dart';
 import 'package:cv_mec/models/message_managers/tum_ack_manager.dart';
 import 'package:cv_mec/models/message_managers/tum_manager.dart';
@@ -166,6 +167,8 @@ class MapState extends State<MapPage> with RouteAware {
   TumManager tumManager = TumManager();
   TumAckManager tumAckManager = TumAckManager();
   late MessageLatencyTracker latencyTracker = MessageLatencyTracker(enabled: settingsController.latencyLoggingEnabled);
+  late SignatureTimingLogger signatureTimingLogger =
+      SignatureTimingLogger(enabled: settingsController.signatureTimingLoggingEnabled);
 
   SecureStorage secureStorage = SecureStorage();
 
@@ -201,6 +204,7 @@ class MapState extends State<MapPage> with RouteAware {
   late DataQueue pubDataQueue;
   late DataQueue timDataQueue;
   DataQueue? latencyDataQueue;
+  DataQueue? signatureTimingDataQueue;
 
   final LayerHitNotifier<HitValue> _hitNotifier = ValueNotifier(null);
   final LayerHitNotifier<PolyLineHitValue> _polyLineHitNotifier = ValueNotifier(null);
@@ -313,6 +317,7 @@ class MapState extends State<MapPage> with RouteAware {
           decodeSettings: _mqttDecodeSettings,
           rootIsolateToken: RootIsolateToken.instance,
           enableScmsValidation: settingsController.enableIssScmsSigning.value,
+          enableSignatureTimingLogging: settingsController.signatureTimingLoggingEnabled,
           scmsToken: settingsController.issScmsToken.value,
           scmsDeviceId: "obu",
         );
@@ -352,6 +357,9 @@ class MapState extends State<MapPage> with RouteAware {
           }else{
             loggingService.addToAppLog("SCMS Signing Activated");
           }
+        }).catchError((Object error) {
+          scmsActive = false;
+          loggingService.showError("Error Activating SCMS Signing: $error");
         });
       }else{
         scmsActive = false;
@@ -891,6 +899,11 @@ class MapState extends State<MapPage> with RouteAware {
       latencyDataQueue = DataQueue("LATENCY_LOG_${logTime.millisecondsSinceEpoch}.csv");
       latencyDataQueue!.addItem("message_type,key,status,rec_time_ms,drawn_time_ms,latency_ms\n");
     }
+
+    if (settingsController.signatureTimingLoggingEnabled) {
+      signatureTimingDataQueue = DataQueue(SignatureTimingLogger.fileNameForTime(logTime));
+      signatureTimingDataQueue!.addItem(SignatureTimingLogger.csvHeader);
+    }
   }
 
   Future<int> enableLogging() async {
@@ -906,7 +919,7 @@ class MapState extends State<MapPage> with RouteAware {
 
   void processIncomingMessage(String? broker, String topic, List<int> bytes, DateTime recTime, DateTime? sendTime, String source) async {
     
-    
+    decodeIsolateReady = false;
     // if the decode isolate is ready, use it to decode the message asynchronously
     if (decodeIsolateReady && mqttDecodeIsolate.isReady && !Platform.isLinux) {
       mqttDecodeIsolate.decodeMessage(
@@ -928,11 +941,33 @@ class MapState extends State<MapPage> with RouteAware {
     String startFlag = asnService.getStartFlagForMessageType(msgType) ?? "";
     String? trimmedHex = asnService.trimMessageHeaders(hex, startFlag);
     ValidateStatus validity = ValidateStatus.FAILURE;
-
-    try {
-      validity = await scms.validate(bytes);
-    } catch (e) {
-      loggingService.showError("SCMS validation failed: $e");
+    if (settingsController.signatureTimingLoggingEnabled) {
+      final Stopwatch verifyStopwatch = Stopwatch()..start();
+      int? sdkDurationUs;
+      try {
+        final ValidateResult validateResult = await scms.validateWithTiming(bytes);
+        validity = validateResult.status;
+        sdkDurationUs = validateResult.sdkDurationUs;
+      } catch (e) {
+        loggingService.showError("SCMS validation failed: $e");
+      } finally {
+        verifyStopwatch.stop();
+        addToSignatureTimingLog(
+          SignatureTimingOperation.verify,
+          msgType,
+          validity.name,
+          recTime,
+          verifyStopwatch.elapsedMicroseconds,
+          sdkDurationUs,
+          bytes.length,
+        );
+      }
+    } else {
+      try {
+        validity = await scms.validate(bytes);
+      } catch (e) {
+        loggingService.showError("SCMS validation failed: $e");
+      }
     }
 
 
@@ -1001,26 +1036,41 @@ class MapState extends State<MapPage> with RouteAware {
       return;
     }
 
+    final MsgType msgType = result["msgType"];
+    final DateTime recTime = DateTime.fromMillisecondsSinceEpoch(result['recTimeMs'] as int, isUtc: true);
+    final String validityName = result['validity'] as String? ?? ValidateStatus.FAILURE.name;
+    final ValidateStatus validity = ValidateStatus.values.firstWhere(
+      (status) => status.name == validityName,
+      orElse: () => ValidateStatus.FAILURE,
+    );
+    final int? verifyDurationUs = result['verifyDurationUs'] as int?;
+    if (verifyDurationUs != null) {
+      final int? verifySdkDurationUs = result['verifySdkDurationUs'] as int?;
+      final int payloadBytes = result['payloadBytes'] as int? ?? 0;
+      addToSignatureTimingLog(
+        SignatureTimingOperation.verify,
+        msgType,
+        validity.name,
+        recTime,
+        verifyDurationUs,
+        verifySdkDurationUs,
+        payloadBytes,
+      );
+    }
+
     final String? error = result['error'] as String?;
     if (error != null) {
       loggingService.showError("Decode isolate error: $error");
       return;
     }
 
-    final MsgType msgType = result["msgType"];
     final String? broker = result['broker'] as String?;
     final String topic = result['topic'] as String? ?? "";
     final String source = result['source'] as String? ?? "";
     final String hex = result['hex'] as String? ?? "";
     final String? validationError = result['validationError'] as String?;
-    final DateTime recTime = DateTime.fromMillisecondsSinceEpoch(result['recTimeMs'] as int, isUtc: true);
     final int? sendTimeMs = result['sendTimeMs'] as int?;
     final DateTime? sendTime = sendTimeMs == null ? null : DateTime.fromMillisecondsSinceEpoch(sendTimeMs);
-    final String validityName = result['validity'] as String? ?? ValidateStatus.FAILURE.name;
-    final ValidateStatus validity = ValidateStatus.values.firstWhere(
-      (status) => status.name == validityName,
-      orElse: () => ValidateStatus.FAILURE,
-    );
     if (validationError != null && validationError.isNotEmpty) {
       loggingService.showWarning("SCMS validation failed in decode isolate: $validationError");
     }
@@ -1172,9 +1222,9 @@ class MapState extends State<MapPage> with RouteAware {
     VehicleClass vehicleClass = VehicleClass.unknownVehicleClass;
     String vehicleID = ASNService.bytesToHex(bsm.coreData.id.temporaryID);
 
-    if (vehicleID == bsmBuilder.vehicleId) {
-      return;
-    }
+    // if (vehicleID == bsmBuilder.vehicleId) {
+    //   return;
+    // }
 
     LightbarInUse lights = LightbarInUse.unavailable;
     SirenInUse sirens = SirenInUse.unavailable;
@@ -1524,6 +1574,32 @@ class MapState extends State<MapPage> with RouteAware {
         "$msgType,$key,${status.name},${recTime.millisecondsSinceEpoch},$drawTimeMs,$latencyMs\n");
   }
 
+  void addToSignatureTimingLog(
+    SignatureTimingOperation operation,
+    MsgType messageType,
+    String status,
+    DateTime timestamp,
+    int totalDurationUs,
+    int? sdkDurationUs,
+    int payloadBytes,
+  ) {
+    if (signatureTimingDataQueue == null) {
+      return;
+    }
+    final String? record = signatureTimingLogger.formatRecord(
+      operation: operation,
+      messageType: messageType,
+      status: status,
+      timestamp: timestamp,
+      totalDurationUs: totalDurationUs,
+      sdkDurationUs: sdkDurationUs,
+      payloadBytes: payloadBytes,
+    );
+    if (record != null) {
+      signatureTimingDataQueue!.addItem(record);
+    }
+  }
+
   bool isSpatDrawable(int intersectionID) {
     Position? pos = currentPosition;
     if (pos == null || spatManager.getActiveSpats(intersectionID, timingService.getTime()).isEmpty) {
@@ -1626,16 +1702,48 @@ class MapState extends State<MapPage> with RouteAware {
       List<int> messageBytes = ASNService.hexToBytes(hex);
 
       if(scmsActive){
-        try {
-          List<int>? signedMessageBytes = await scms.sign(psid, messageBytes);
-          if(signedMessageBytes != null && signedMessageBytes.isNotEmpty){
-            messageBytes = signedMessageBytes;
-            signed = true;
-          }else{
-            loggingService.showError("Result of Message Signing was Null or Empty");
+        if (settingsController.signatureTimingLoggingEnabled) {
+          final int inputByteLength = messageBytes.length;
+          final Stopwatch signStopwatch = Stopwatch()..start();
+          String signStatus = 'FAILURE';
+          int? sdkDurationUs;
+          try {
+            final SignResult signResult = await scms.signWithTiming(psid, messageBytes);
+            sdkDurationUs = signResult.sdkDurationUs;
+            final List<int>? signedMessageBytes = signResult.signedBytes;
+            if (signedMessageBytes != null && signedMessageBytes.isNotEmpty) {
+              messageBytes = signedMessageBytes;
+              signed = true;
+              signStatus = 'SUCCESS';
+            } else {
+              loggingService.showError("Result of Message Signing was Null or Empty");
+            }
+          } catch (e) {
+            loggingService.showError("SCMS signing failed: $e");
+          } finally {
+            signStopwatch.stop();
+            addToSignatureTimingLog(
+              SignatureTimingOperation.sign,
+              messageType,
+              signStatus,
+              sendTime,
+              signStopwatch.elapsedMicroseconds,
+              sdkDurationUs,
+              inputByteLength,
+            );
           }
-        } catch (e) {
-          loggingService.showError("SCMS signing failed: $e");
+        } else {
+          try {
+            List<int>? signedMessageBytes = await scms.sign(psid, messageBytes);
+            if (signedMessageBytes != null && signedMessageBytes.isNotEmpty) {
+              messageBytes = signedMessageBytes;
+              signed = true;
+            } else {
+              loggingService.showError("Result of Message Signing was Null or Empty");
+            }
+          } catch (e) {
+            loggingService.showError("SCMS signing failed: $e");
+          }
         }
       }
 
@@ -2433,6 +2541,7 @@ class MapState extends State<MapPage> with RouteAware {
     String pubDataPath = pubDataQueue.filePath;
     String timDataPath = timDataQueue.filePath;
     String? latencyDataPath = latencyDataQueue?.filePath;
+    String? signatureTimingDataPath = signatureTimingDataQueue?.filePath;
 
     // Assigns new Data Queue objects for each log. Rotate before upload to ensure no data is lost
     createMessageDataQueues();
@@ -2447,12 +2556,11 @@ class MapState extends State<MapPage> with RouteAware {
       awsService.uploadFile(timDataPath, "tim/${settingsController.deviceID.value}"),
       if (latencyDataPath != null)
         awsService.uploadFile(latencyDataPath, "latency/${settingsController.deviceID.value}"),
+      if (signatureTimingDataPath != null)
+        awsService.uploadFile(
+            signatureTimingDataPath, "signature_timing/${settingsController.deviceID.value}"),
     ]);
-    final recSuccess = results[0];
-    final pubSuccess = results[1];
-    final timSuccess = results[2];
-    final latencySuccess = latencyDataPath == null || results[3];
-    return recSuccess && pubSuccess && timSuccess && latencySuccess;
+    return results.every((success) => success);
     
   }
 

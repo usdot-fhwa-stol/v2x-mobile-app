@@ -51,7 +51,7 @@ void main() async {
   bool valid = await apiService.setupToken(); // Wait until API Token is fetched
   PathService pathService = Get.put(PathService());
   await pathService.loadPaths();
-  settingsController.setup();
+  await settingsController.setup();
   
   Get.put(ConfigurationController());
   

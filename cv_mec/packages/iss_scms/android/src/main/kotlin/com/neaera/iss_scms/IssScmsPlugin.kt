@@ -13,6 +13,7 @@ import com.trafficauth.sdk.SigningAPIState
 import android.content.Context
 import kotlinx.coroutines.*
 import android.util.Log
+import java.time.ZoneOffset
 
 /** IssScmsPlugin */
 class IssScmsPlugin: FlutterPlugin, MethodCallHandler {
@@ -42,14 +43,31 @@ class IssScmsPlugin: FlutterPlugin, MethodCallHandler {
     else if(call.method == "validate"){
       val message = args?.get("message") as ByteArray
       val shouldValidate = args["shouldValidate"] as? Boolean ?: true
+      val includeTiming = args["includeTiming"] as? Boolean ?: false
+      val startTime = if (includeTiming) System.nanoTime() else 0L
+      var endTime = 0L
+      var status = ValidateStatus.FAILURE
       try{
         val (valid, _) = LocalSigning.validate(message, shouldValidate)
-        result.success(valid.name)
+        if (includeTiming) endTime = System.nanoTime()
+        status = valid
       } catch (e: Exception) {
+        if (includeTiming) endTime = System.nanoTime()
         Log.e("IssScmsPlugin", "Failure validating message: ${e.message}")
-        result.success(ValidateStatus.FAILURE.name)
+      }
+      if (includeTiming) {
+        val sdkDurationUs = (endTime - startTime) / 1_000L
+        result.success(
+          mapOf(
+            "status" to status.name,
+            "sdkDurationUs" to sdkDurationUs
+          )
+        )
+      } else {
+        result.success(status.name)
       }
     }else if(call.method == "sign"){
+      val includeTiming = args?.get("includeTiming") as? Boolean ?: false
       val state = LocalSigning.getState()
       if( state== SigningAPIState.READY){
         val psid = args?.get("psid") as Int
@@ -57,15 +75,38 @@ class IssScmsPlugin: FlutterPlugin, MethodCallHandler {
         val jIndex = args?.get("jIndex") as? Int ?: 0
         val digestSigner = args?.get("digestSigner") as? Boolean ?: false
 
+        val startTime = if (includeTiming) System.nanoTime() else 0L
+        var endTime = 0L
+        var outputArray: ByteArray? = null
         try {
-          val outputArray = LocalSigning.sign(psid, tbsOer, jIndex, digestSigner)
-          result.success(outputArray)
+          outputArray = LocalSigning.sign(psid, tbsOer, jIndex, digestSigner)
+          if (includeTiming) endTime = System.nanoTime()
         } catch (e: Exception) {
+          if (includeTiming) endTime = System.nanoTime()
           Log.e("IssScmsPlugin", "Failure signing message: ${e.message}")
-          result.success(null)
+        }
+        if (includeTiming) {
+          val sdkDurationUs = (endTime - startTime) / 1_000L
+          result.success(
+            mapOf(
+              "signedBytes" to outputArray,
+              "sdkDurationUs" to sdkDurationUs
+            )
+          )
+        } else {
+          result.success(outputArray)
         }
       }else{
-        result.success(null)
+        if (includeTiming) {
+          result.success(
+            mapOf(
+              "signedBytes" to null,
+              "sdkDurationUs" to null
+            )
+          )
+        } else {
+          result.success(null)
+        }
       }
       
     }else if(call.method == "getDeviceCerts"){
@@ -80,15 +121,48 @@ class IssScmsPlugin: FlutterPlugin, MethodCallHandler {
                 result.success(null)
             }
         } catch (e: Exception) {
-          Log.d("IssScmsPlugin", "Failure in Downloading Certificates: ${e.message}")
+            Log.e("IssScmsPlugin", "Failure in Downloading Certificates: ${e.message}", e)
             withContext(Dispatchers.Main) {
-                result.success(null)
+                result.error("GET_DEVICE_CERTS_FAILED", e.message, null)
             }
         }
       }
     }else if(call.method == "getState"){
       val state = LocalSigning.getState()
       result.success(state.name) // Returning names for Enums because order is not guaranteed.
+    }else if(call.method == "getExpirationInfo"){
+      try {
+        if (LocalSigning.getState() != SigningAPIState.READY) {
+          result.success(null)
+        } else {
+          val info = LocalSigning.getExpirationInfo()
+          val expirationEpochMs = info.latestCertOnDeviceExpirationDate
+            .toInstant(ZoneOffset.UTC)
+            .toEpochMilli()
+          result.success(
+            mapOf(
+              "latestIValueAvailable" to info.latestIValueAvailable,
+              "latestCertOnDeviceExpirationEpochMs" to expirationEpochMs,
+              "latestCertOnDeviceIValue" to info.latestCertOnDeviceIValue,
+              "iRange" to info.iRange,
+              "jMax" to info.jMax
+            )
+          )
+        }
+      } catch (e: Exception) {
+        Log.e("IssScmsPlugin", "Failure getting expiration info: ${e.message}", e)
+        result.error("GET_EXPIRATION_INFO_FAILED", e.message, null)
+      }
+    }else if(call.method == "resetLocalState"){
+      try {
+        if (LocalSigning.getState() != SigningAPIState.NEED_INIT) {
+          LocalSigning.resetLocalStateForLogout()
+        }
+        result.success(null)
+      } catch (e: Exception) {
+        Log.e("IssScmsPlugin", "Failure resetting local SCMS state: ${e.message}", e)
+        result.error("RESET_LOCAL_STATE_FAILED", e.message, null)
+      }
     }else if(call.method == "topOffCerts"){
       val token = args?.get("token") as String
       val deviceId = args?.get("deviceId") as String
@@ -96,13 +170,14 @@ class IssScmsPlugin: FlutterPlugin, MethodCallHandler {
       scope.launch {
         try {
             LocalSigning.topOffCerts(token, tokenType, deviceId)
+            Log.d("IssScmsPlugin", "Success in Topping Off Certificates")
             withContext(Dispatchers.Main) {
                 result.success(null)
             }
         } catch (e: Exception) {
-            Log.d("IssScmsPlugin", "Failure in Topping Off Certificates: ${e.message}")
+            Log.e("IssScmsPlugin", "Failure in Topping Off Certificates: ${e.message}", e)
             withContext(Dispatchers.Main) {
-                result.success(null)
+                result.error("TOP_OFF_CERTS_FAILED", e.message, null)
             }
         }
       }

@@ -8,6 +8,7 @@ import 'package:cv_mec/models/msg_types.dart';
 import 'package:cv_mec/services/asn_service.dart';
 import 'package:flutter/services.dart';
 import 'package:iss_scms/iss_scms_platform_interface.dart';
+import 'package:iss_scms/models/scms_timing_result.dart';
 import 'package:iss_scms/models/validate_status.dart';
 
 
@@ -25,6 +26,7 @@ class MqttDecodeIsolate {
     required MqttDecodeSettings decodeSettings,
     RootIsolateToken? rootIsolateToken,
     bool enableScmsValidation = false,
+    bool enableSignatureTimingLogging = false,
     String? scmsToken,
     String scmsDeviceId = 'obu',
   }) async {
@@ -81,6 +83,7 @@ class MqttDecodeIsolate {
           'decodeSettings': decodeSettings.toMap(),
           'rootIsolateToken': rootIsolateToken,
           'enableScmsValidation': enableScmsValidation,
+          'enableSignatureTimingLogging': enableSignatureTimingLogging,
           'scmsToken': scmsToken,
           'scmsDeviceId': scmsDeviceId,
         },
@@ -158,6 +161,8 @@ void _mqttDecodeWorkerEntrypoint(Map<String, dynamic> initialData) async {
   final SendPort mainSendPort = initialData['mainSendPort'] as SendPort;
   final RootIsolateToken? rootIsolateToken = initialData['rootIsolateToken'] as RootIsolateToken?;
   final bool enableScmsValidation = initialData['enableScmsValidation'] as bool? ?? false;
+  final bool enableSignatureTimingLogging =
+      initialData['enableSignatureTimingLogging'] as bool? ?? false;
   final Map<String, dynamic> decodeSettingsMap =
       ((initialData['decodeSettings'] as Map?) ?? const <String, dynamic>{})
           .cast<String, dynamic>();
@@ -196,6 +201,7 @@ void _mqttDecodeWorkerEntrypoint(Map<String, dynamic> initialData) async {
       asnService: asnService,
       decodeSettings: decodeSettings,
       scmsReady: scmsReady,
+      enableSignatureTimingLogging: enableSignatureTimingLogging,
     );
   }
 }
@@ -206,6 +212,7 @@ Future<void> _handleDecodeMessage({
   required ASNService asnService,
   required MqttDecodeSettings decodeSettings,
   required bool scmsReady,
+  required bool enableSignatureTimingLogging,
 }) async {
   final int id = message['id'] as int;
   final String? broker = message['broker'] as String?;
@@ -216,16 +223,34 @@ Future<void> _handleDecodeMessage({
   final String source = message['source'] as String;
   ValidateStatus validity = ValidateStatus.NOT_CHECKED;
   String? validationError;
+  int? verifyDurationUs;
+  int? verifySdkDurationUs;
 
   final String hex = ASNService.bytesToHex(bytes);
   final MsgType msgType = asnService.determineHexMessageType(hex);
 
   if (scmsReady) {
-    try {
-      validity = await IssScmsPlatform.instance.validate(bytes, true);
-    } catch (e) {
-      validity = ValidateStatus.FAILURE;
-      validationError = e.toString();
+    if (enableSignatureTimingLogging) {
+      final Stopwatch stopwatch = Stopwatch()..start();
+      try {
+        final ValidateResult validateResult =
+            await IssScmsPlatform.instance.validateWithTiming(bytes, true);
+        validity = validateResult.status;
+        verifySdkDurationUs = validateResult.sdkDurationUs;
+      } catch (e) {
+        validity = ValidateStatus.FAILURE;
+        validationError = e.toString();
+      } finally {
+        stopwatch.stop();
+        verifyDurationUs = stopwatch.elapsedMicroseconds;
+      }
+    } else {
+      try {
+        validity = await IssScmsPlatform.instance.validate(bytes, true);
+      } catch (e) {
+        validity = ValidateStatus.FAILURE;
+        validationError = e.toString();
+      }
     }
   }
 
@@ -310,6 +335,9 @@ Future<void> _handleDecodeMessage({
           'hex': hex,
           'validity': validity.name,
           'validationError': validationError,
+          'verifyDurationUs': verifyDurationUs,
+          'verifySdkDurationUs': verifySdkDurationUs,
+          'payloadBytes': bytes.length,
           'decoded': null,
           'decodedType': null,
         });
@@ -328,6 +356,9 @@ Future<void> _handleDecodeMessage({
       'sendTimeMs': sendTimeMs,
       'validity': validity.name,
       'validationError': validationError,
+      'verifyDurationUs': verifyDurationUs,
+      'verifySdkDurationUs': verifySdkDurationUs,
+      'payloadBytes': bytes.length,
     });
     return;
   }
@@ -343,6 +374,9 @@ Future<void> _handleDecodeMessage({
     'hex': trimmedHex,
     'validity': validity.name,
     'validationError': validationError,
+    'verifyDurationUs': verifyDurationUs,
+    'verifySdkDurationUs': verifySdkDurationUs,
+    'payloadBytes': bytes.length,
     'decoded': decoded,
   });
 }
